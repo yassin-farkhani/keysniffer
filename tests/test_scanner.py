@@ -1,0 +1,75 @@
+from pathlib import Path
+
+import pytest
+
+from keysniffer.rules import load_rules
+from keysniffer.scanner import scan_path, scan_text
+from tests import fakes
+
+RULES = load_rules()
+
+
+def rule_ids(text: str) -> list[str]:
+    return [f.rule_id for f in scan_text(text, Path("x"), RULES)]
+
+
+@pytest.mark.parametrize("secret, rule_id", [
+    (fakes.AWS_KEY, "aws-access-key-id"),
+    (fakes.GITHUB_TOKEN, "github-token"),
+    (fakes.SLACK_TOKEN, "slack-token"),
+    (fakes.STRIPE_KEY, "stripe-live-key"),
+    (fakes.GOOGLE_KEY, "google-api-key"),
+    (fakes.PRIVATE_KEY_HEADER, "private-key"),
+])
+def test_each_default_rule_detects_its_secret(secret, rule_id):
+    assert rule_ids(f'value = "{secret}"') == [rule_id]
+
+
+def test_clean_text_has_no_findings():
+    assert rule_ids("print('hello world')\nAKIA is just a prefix\n") == []
+
+
+def test_finding_reports_line_column_and_exact_secret():
+    text = "first line\n    key = " + fakes.AWS_KEY + "\n"
+    [finding] = scan_text(text, Path("config.py"), RULES)
+    assert finding.line == 2
+    assert finding.column == 11
+    assert finding.secret == fakes.AWS_KEY
+    assert fakes.AWS_KEY not in finding.masked
+
+
+def test_scan_path_walks_tree_and_skips_noise(tmp_path):
+    (tmp_path / "app.py").write_text(f"KEY = '{fakes.AWS_KEY}'\n")
+    (tmp_path / "clean.py").write_text("x = 1\n")
+    (tmp_path / "image.bin").write_bytes(b"\x89PNG\0\0" + fakes.AWS_KEY.encode())
+    ignored = tmp_path / "node_modules" / "lib"
+    ignored.mkdir(parents=True)
+    (ignored / "index.js").write_text(f"const k = '{fakes.AWS_KEY}'\n")
+
+    result = scan_path(tmp_path, RULES)
+
+    assert [f.path.name for f in result.findings] == ["app.py"]
+    assert result.files_scanned == 2   # app.py, clean.py
+    assert result.files_skipped == 1   # image.bin
+
+
+def test_scan_path_accepts_a_single_file(tmp_path):
+    target = tmp_path / "settings.env"
+    target.write_text(f"STRIPE={fakes.STRIPE_KEY}\n")
+    result = scan_path(target, RULES)
+    assert len(result.findings) == 1
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be", "utf-8-sig", "utf-32"])
+def test_text_with_byte_order_mark_is_scanned(tmp_path, encoding):
+    # "utf-16-be" has no BOM of its own, so add it like Windows tools do.
+    content = f'AWS_KEY = "{fakes.AWS_KEY}"\n'
+    data = content.encode(encoding)
+    if encoding == "utf-16-be":
+        data = b"\xfe\xff" + data
+    (tmp_path / "config.py").write_bytes(data)
+
+    result = scan_path(tmp_path, RULES)
+
+    assert result.files_skipped == 0
+    assert [f.rule_id for f in result.findings] == ["aws-access-key-id"]

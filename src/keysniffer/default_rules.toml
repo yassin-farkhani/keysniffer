@@ -1,0 +1,67 @@
+# Default detection rules for Keysniffer.
+#
+# Each rule has:
+#   id           unique name, used in reports and (later) to ignore findings
+#   description  human readable explanation
+#   severity     low | medium | high | critical
+#   regex        Python regular expression that matches the secret
+#   secret_group which regex group holds the secret itself (0 = whole match)
+#   keywords     cheap lowercase substrings checked before running the regex.
+#                If none of them appear in a line, the regex is skipped,
+#                which makes scanning large repositories much faster.
+
+[[rules]]
+id = "aws-access-key-id"
+description = "AWS access key ID"
+severity = "high"
+regex = '''\b((?:AKIA|ASIA)[A-Z2-7]{16})\b'''
+secret_group = 1
+keywords = ["akia", "asia"]
+
+[[rules]]
+id = "github-token"
+description = "GitHub personal access, OAuth or app token"
+severity = "high"
+regex = '''\b(gh[pousr]_[A-Za-z0-9]{36})\b'''
+secret_group = 1
+keywords = ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"]
+
+[[rules]]
+id = "github-fine-grained-token"
+description = "GitHub fine-grained personal access token"
+severity = "high"
+regex = '''\b(github_pat_[A-Za-z0-9_]{82})\b'''
+secret_group = 1
+keywords = ["github_pat_"]
+
+[[rules]]
+id = "private-key"
+description = "Private key (RSA, EC, OpenSSH, PGP...)"
+severity = "critical"
+regex = '''-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'''
+secret_group = 0
+keywords = ["private key"]
+
+[[rules]]
+id = "slack-token"
+description = "Slack bot, user or app token"
+severity = "high"
+regex = '''\b(xox[baprs]-[0-9A-Za-z-]{10,72})\b'''
+secret_group = 1
+keywords = ["xox"]
+
+[[rules]]
+id = "stripe-live-key"
+description = "Stripe live secret or restricted key"
+severity = "critical"
+regex = '''\b((?:sk|rk)_live_[0-9A-Za-z]{24,99})\b'''
+secret_group = 1
+keywords = ["sk_live_", "rk_live_"]
+
+[[rules]]
+id = "google-api-key"
+description = "Google API key"
+severity = "medium"
+regex = '''\b(AIza[0-9A-Za-z_\-]{35})'''
+secret_group = 1
+keywords = ["aiza"]
