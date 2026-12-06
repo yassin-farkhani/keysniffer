@@ -65,3 +65,27 @@ severity = "medium"
 regex = '''\b(AIza[0-9A-Za-z_\-]{35})'''
 secret_group = 1
 keywords = ["aiza"]
+
+[[rules]]
+id = "gitlab-token"
+description = "GitLab personal access token"
+severity = "high"
+regex = '''\b(glpat-[0-9A-Za-z_-]{20,})(?![0-9A-Za-z_-])'''
+secret_group = 1
+keywords = ["glpat-"]
+
+[[rules]]
+id = "npm-token"
+description = "npm access token"
+severity = "high"
+regex = '''\b(npm_[A-Za-z0-9]{36})\b'''
+secret_group = 1
+keywords = ["npm_"]
+
+[[rules]]
+id = "pypi-token"
+description = "PyPI upload token"
+severity = "high"
+regex = '''\b(pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,})(?![A-Za-z0-9_-])'''
+secret_group = 1
+keywords = ["pypi-ageichlwas5vcmc"]

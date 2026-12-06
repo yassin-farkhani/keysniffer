@@ -20,6 +20,9 @@ def rule_ids(text: str) -> list[str]:
     (fakes.STRIPE_KEY, "stripe-live-key"),
     (fakes.GOOGLE_KEY, "google-api-key"),
     (fakes.PRIVATE_KEY_HEADER, "private-key"),
+    (fakes.GITLAB_TOKEN, "gitlab-token"),
+    (fakes.NPM_TOKEN, "npm-token"),
+    (fakes.PYPI_TOKEN, "pypi-token"),
 ])
 def test_each_default_rule_detects_its_secret(secret, rule_id):
     assert rule_ids(f'value = "{secret}"') == [rule_id]
