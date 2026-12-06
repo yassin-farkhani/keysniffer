@@ -31,3 +31,9 @@ def test_custom_rules_file(tmp_path, capsys):
     (tmp_path / "a.txt").write_text("demo_1234\n")
     assert main(["scan", str(tmp_path), "--rules", str(rules)]) == EXIT_FINDINGS
     assert "[LOW]" in capsys.readouterr().out
+
+
+def test_file_names_are_not_parsed_as_markup(tmp_path, capsys):
+    (tmp_path / "[red]leak.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    main(["scan", str(tmp_path)])
+    assert "[red]leak.py:1:" in capsys.readouterr().out
