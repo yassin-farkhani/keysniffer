@@ -14,7 +14,7 @@ def test_exit_code_signals_findings(tmp_path, capsys):
     output = capsys.readouterr().out
     assert "github-token" in output
     assert "leak.py:1:" in output
-    assert fakes.GITHUB_TOKEN not in output  # never print the full secret
+    assert fakes.GITHUB_TOKEN not in output
 
 
 def test_missing_path_is_an_error(tmp_path, capsys):

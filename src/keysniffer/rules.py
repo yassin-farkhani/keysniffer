@@ -1,5 +1,3 @@
-"""Loading and validating detection rules from TOML files."""
-
 from __future__ import annotations
 
 import re
@@ -12,7 +10,7 @@ from keysniffer.models import Severity
 
 
 class RuleError(ValueError):
-    """Raised when a rules file is malformed."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -25,7 +23,7 @@ class Rule:
     keywords: tuple[str, ...] = ()
 
     def may_match(self, lowered_line: str) -> bool:
-        """Cheap pre-check: skip the regex if no keyword is present."""
+        # Cheap filter so the regex only runs on lines that could match.
         if not self.keywords:
             return True
         return any(keyword in lowered_line for keyword in self.keywords)
@@ -60,7 +58,6 @@ def _parse_rule(raw: dict, index: int) -> Rule:
 
 
 def parse_rules(text: str) -> list[Rule]:
-    """Parse rules from the contents of a TOML file."""
     try:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
@@ -77,7 +74,6 @@ def parse_rules(text: str) -> list[Rule]:
 
 
 def load_rules(path: Path | None = None) -> list[Rule]:
-    """Load rules from ``path``, or the built-in defaults if none is given."""
     if path is None:
         text = resources.files("keysniffer").joinpath("default_rules.toml").read_text("utf-8")
     else:

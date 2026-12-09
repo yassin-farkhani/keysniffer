@@ -1,11 +1,7 @@
-"""Fake secrets for tests.
+# Fake secrets, built from pieces so the full token never appears in the
+# source. Otherwise GitHub push protection and Keysniffer itself flag them.
 
-They are assembled at runtime from pieces, so the literal token never
-appears in the source code. That keeps GitHub push protection (and
-Keysniffer itself) from flagging this repository. None of them are real.
-"""
-
-AWS_KEY = "AKIA" + "IOSFODNN7" + "EXAMPLE"  # AWS's own documentation example
+AWS_KEY = "AKIA" + "IOSFODNN7" + "EXAMPLE"
 GITHUB_TOKEN = "ghp" + "_" + "K3ysn1ff3rT3st" + "0" * 22
 SLACK_TOKEN = "xox" + "b-" + "1234567890-" + "abcdefghijklmnop"
 STRIPE_KEY = "sk" + "_live_" + "4eC39HqLyjWDarjtT1zdp7dc"

@@ -52,8 +52,8 @@ def test_scan_path_walks_tree_and_skips_noise(tmp_path):
     result = scan_path(tmp_path, RULES)
 
     assert [f.path.name for f in result.findings] == ["app.py"]
-    assert result.files_scanned == 2   # app.py, clean.py
-    assert result.files_skipped == 1   # image.bin
+    assert result.files_scanned == 2
+    assert result.files_skipped == 1
 
 
 def test_scan_path_accepts_a_single_file(tmp_path):

@@ -1,10 +1,4 @@
-"""Command line interface.
-
-Exit codes:
-    0  scan finished, no secrets found
-    1  scan finished, secrets found
-    2  usage or configuration error
-"""
+"""Exit codes: 0 = no secrets found, 1 = secrets found, 2 = error."""
 
 from __future__ import annotations
 
@@ -58,4 +52,4 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "scan":
         return run_scan(args)
-    return EXIT_ERROR  # unreachable: argparse enforces a command
+    return EXIT_ERROR

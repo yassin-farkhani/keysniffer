@@ -1,5 +1,3 @@
-"""Console report, coloured when the output is a terminal."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -40,8 +38,7 @@ def _plural(count: int, word: str) -> str:
 
 
 def print_report(result: ScanResult, console: Console | None = None) -> None:
-    # Created per call so it writes to whatever sys.stdout is right now.
-    # Rich turns colours off by itself when the output is not a terminal.
+    # Created per call so it follows output redirection.
     console = console or Console(highlight=False)
 
     findings = sorted(
@@ -52,8 +49,7 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
     for finding in findings:
         location = f"{_display_path(finding.path, result.root)}:{finding.line}:{finding.column}"
         label = f"[{finding.severity.upper()}]"
-        # Text objects are never parsed as Rich markup, so a file named
-        # "[red]x.py" is printed as is instead of being styled.
+        # Text is never parsed as Rich markup, so file names print as is.
         console.print(
             Text.assemble(
                 (f"{label:<11}", _SEVERITY_STYLE[finding.severity]),

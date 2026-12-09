@@ -1,5 +1,3 @@
-"""Walking a directory tree and matching rules against file contents."""
-
 from __future__ import annotations
 
 import codecs
@@ -10,7 +8,6 @@ from pathlib import Path
 from keysniffer.models import Finding, ScanResult
 from keysniffer.rules import Rule
 
-# Folders that never contain source code worth scanning.
 EXCLUDED_DIRS = frozenset({
     ".git", ".hg", ".svn",
     "node_modules", "__pycache__", ".venv", "venv", "env",
@@ -18,16 +15,11 @@ EXCLUDED_DIRS = frozenset({
     "dist", "build", ".idea", ".vscode",
 })
 
-MAX_FILE_SIZE = 1_000_000  # bytes; larger files are usually data, not code
+MAX_FILE_SIZE = 1_000_000
 BINARY_SNIFF_BYTES = 8192
 
 
 def scan_text(text: str, path: Path, rules: Iterable[Rule]) -> Iterator[Finding]:
-    """Yield every finding in ``text``.
-
-    This function knows nothing about files, so it can be reused later
-    to scan Git diffs or staged changes, and it is trivial to unit test.
-    """
     rules = list(rules)
     for line_number, line in enumerate(text.splitlines(), start=1):
         lowered = line.lower()
@@ -47,7 +39,6 @@ def scan_text(text: str, path: Path, rules: Iterable[Rule]) -> Iterator[Finding]
 
 
 def iter_files(root: Path) -> Iterator[Path]:
-    """Yield files under ``root`` in a stable order, skipping excluded folders."""
     if root.is_file():
         yield root
         return
@@ -61,8 +52,7 @@ def iter_files(root: Path) -> Iterator[Path]:
             yield Path(dirpath) / name
 
 
-# Byte order marks, checked longest first: the UTF-32 LE mark starts with
-# the UTF-16 LE one, so the order matters.
+# Order matters: the UTF-32 LE mark starts with the UTF-16 LE one.
 _BOMS = (
     (codecs.BOM_UTF32_LE, "utf-32"),
     (codecs.BOM_UTF32_BE, "utf-32"),
@@ -73,12 +63,8 @@ _BOMS = (
 
 
 def decode_text(data: bytes) -> str | None:
-    """Return the text of a file, or None if it looks binary.
-
-    Files with a byte order mark are decoded with that encoding. This matters
-    on Windows: PowerShell 5.1 writes UTF-16 by default, and UTF-16 text is
-    full of NUL bytes, so a plain NUL check would wrongly treat it as binary.
-    """
+    # Returns None for binary files. BOMs are checked first because UTF-16
+    # text (PowerShell 5.1 default) is full of NUL bytes and would look binary.
     for bom, encoding in _BOMS:
         if data.startswith(bom):
             return data.decode(encoding, errors="replace")
@@ -88,7 +74,6 @@ def decode_text(data: bytes) -> str | None:
 
 
 def scan_path(root: Path, rules: Iterable[Rule]) -> ScanResult:
-    """Scan every text file under ``root`` (or ``root`` itself if it is a file)."""
     rules = list(rules)
     root = Path(root)
     result = ScanResult(root=root, findings=[])
@@ -102,7 +87,7 @@ def scan_path(root: Path, rules: Iterable[Rule]) -> ScanResult:
         except OSError:
             result.files_skipped += 1
             continue
-        if text is None:  # binary file
+        if text is None:
             result.files_skipped += 1
             continue
 
