@@ -37,3 +37,10 @@ def test_file_names_are_not_parsed_as_markup(tmp_path, capsys):
     (tmp_path / "[red]leak.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
     main(["scan", str(tmp_path)])
     assert "[red]leak.py:1:" in capsys.readouterr().out
+
+def test_summary_breaks_down_findings_by_severity(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(
+        f"k1 = '{fakes.AWS_KEY}'\nk2 = '{fakes.GITHUB_TOKEN}'\n{fakes.PRIVATE_KEY_HEADER}\n"
+    )
+    main(["scan", str(tmp_path)])
+    assert "3 findings (1 critical, 2 high) - 1 file scanned" in capsys.readouterr().out

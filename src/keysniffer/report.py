@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 
 from rich.console import Console
@@ -64,12 +65,22 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
         console.print(Text(_INDENT + finding.masked), soft_wrap=True)
         console.print()
 
-    summary_style = "bold red" if findings else "bold green"
-    console.print(
-        Text.assemble(
-            (_plural(len(findings), "finding"), summary_style),
-            f" - {_plural(result.files_scanned, 'file')} scanned, "
-            f"{result.files_skipped} skipped",
-        ),
-        soft_wrap=True,
+    summary = Text.assemble((
+        _plural(len(findings), "finding"),
+        "bold red" if findings else "bold green",
+    ))
+    counts = Counter(f.severity for f in findings)
+    breakdown = [
+        Text(f"{counts[severity]} {severity}", _SEVERITY_STYLE[severity])
+        for severity in _SEVERITY_ORDER
+        if counts[severity]
+    ]
+    if breakdown:
+        summary.append(" (")
+        summary.append(Text(", ").join(breakdown))
+        summary.append(")")
+    summary.append(
+        f" - {_plural(result.files_scanned, 'file')} scanned, "
+        f"{result.files_skipped} skipped"
     )
+    console.print(summary, soft_wrap=True)
