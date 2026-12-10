@@ -28,6 +28,44 @@ def test_each_default_rule_detects_its_secret(secret, rule_id):
     assert rule_ids(f'value = "{secret}"') == [rule_id]
 
 
+@pytest.mark.parametrize("template", [
+    'db_password = "{}"',
+    "API_TOKEN={}",
+    '"clientSecret": "{}",',
+    "  auth_key: '{}'",
+    'api_key: str = "{}"',
+    "apiKey := `{}`",
+    "connect(password={})",
+    "https://example.com/v1?access_key={}&page=2",
+])
+def test_generic_rule_detects_assignments(template):
+    [finding] = scan_text(template.format(fakes.RANDOM_VALUE), Path("x"), RULES)
+    assert finding.rule_id == "generic-secret"
+    assert finding.secret == fakes.RANDOM_VALUE
+
+
+@pytest.mark.parametrize("line", [
+    f'username = "{fakes.RANDOM_VALUE}"',
+    f'password = "{fakes.RANDOM_VALUE[:11]}"',
+    f'password = "{"ab" * 10}"',
+    'api_key = os.getenv("API_KEY")',
+    'token = os.environ["DEPLOY_TOKEN"]',
+    "token: ${DEPLOY_TOKEN}",
+    'api_key = "<your-api-key-here>"',
+    "password: {{ vault_db_password }}",
+])
+def test_generic_rule_ignores_non_secrets(line):
+    assert rule_ids(line) == []
+
+
+@pytest.mark.parametrize("line, rule_id", [
+    (f"stripe_secret_key = '{fakes.STRIPE_KEY}'", "stripe-live-key"),
+    (f"password = {fakes.PYPI_TOKEN}", "pypi-token"),
+])
+def test_known_token_is_not_reported_again_as_generic(line, rule_id):
+    assert rule_ids(line) == [rule_id]
+
+
 def test_clean_text_has_no_findings():
     assert rule_ids("print('hello world')\nAKIA is just a prefix\n") == []
 

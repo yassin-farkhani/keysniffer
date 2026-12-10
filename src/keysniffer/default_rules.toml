@@ -9,6 +9,11 @@
 #   keywords     cheap lowercase substrings checked before running the regex.
 #                If none of them appear in a line, the regex is skipped,
 #                which makes scanning large repositories much faster.
+#   entropy      optional minimum Shannon entropy (bits per character) the
+#                secret needs to be reported. Filters out words and dummy values.
+#
+# When two rules match the same text, only the first one is reported,
+# so generic rules go last.
 
 [[rules]]
 id = "aws-access-key-id"
@@ -89,3 +94,16 @@ severity = "high"
 regex = '''\b(pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,})(?![A-Za-z0-9_-])'''
 secret_group = 1
 keywords = ["pypi-ageichlwas5vcmc"]
+
+# Any value assigned to a variable whose name suggests a secret
+# (db_password = ..., "apiKey": ..., TOKEN=...), quoted or not.
+# The value cannot contain $ { } < > ( ) [ ] or spaces, which leaves out
+# ${VAR}, {{ var }}, <your-key> and function calls such as os.getenv("X").
+[[rules]]
+id = "generic-secret"
+description = "High-entropy value assigned to a password, secret or token variable"
+severity = "medium"
+regex = '''(?i)(?<![\w.-])[\w.-]*(?:password|passwd|pwd|secret|token|credential|(?:api|access|auth|private)[_.-]?key)[\w.-]*["']?\s*(?::\s*[\w.]+\s*)?(?::=|=>|\?=|=|:)\s*(["'`])?([\w+/=.~!@#%^*-]{12,})(?(1)\1|(?=[\s,;&)\]}"'`]|$))'''
+secret_group = 2
+entropy = 3.0
+keywords = ["pass", "pwd", "secret", "token", "credential", "key"]

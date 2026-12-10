@@ -23,18 +23,28 @@ def scan_text(text: str, path: Path, rules: Iterable[Rule]) -> Iterator[Finding]
     rules = list(rules)
     for line_number, line in enumerate(text.splitlines(), start=1):
         lowered = line.lower()
+        # Spans already reported on this line. When rules overlap, the first
+        # one wins, so a known token is not reported again as a generic secret.
+        claimed: list[tuple[int, int]] = []
         for rule in rules:
             if not rule.may_match(lowered):
                 continue
             for match in rule.pattern.finditer(line):
+                secret = match.group(rule.secret_group)
+                start, end = match.span(rule.secret_group)
+                if not rule.accepts(secret):
+                    continue
+                if any(start < e and s < end for s, e in claimed):
+                    continue
+                claimed.append((start, end))
                 yield Finding(
                     rule_id=rule.id,
                     description=rule.description,
                     severity=rule.severity,
                     path=path,
                     line=line_number,
-                    column=match.start(rule.secret_group) + 1,
-                    secret=match.group(rule.secret_group),
+                    column=start + 1,
+                    secret=secret,
                 )
 
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
+from keysniffer.entropy import shannon_entropy
 from keysniffer.models import Severity
 
 
@@ -21,12 +22,16 @@ class Rule:
     pattern: re.Pattern[str]
     secret_group: int = 0
     keywords: tuple[str, ...] = ()
+    entropy: float = 0.0
 
     def may_match(self, lowered_line: str) -> bool:
         # Cheap filter so the regex only runs on lines that could match.
         if not self.keywords:
             return True
         return any(keyword in lowered_line for keyword in self.keywords)
+
+    def accepts(self, secret: str) -> bool:
+        return not self.entropy or shannon_entropy(secret) >= self.entropy
 
 
 def _parse_rule(raw: dict, index: int) -> Rule:
@@ -53,8 +58,14 @@ def _parse_rule(raw: dict, index: int) -> Rule:
             f"only {pattern.groups} group(s)"
         )
 
+    entropy = float(raw.get("entropy", 0))
+    if entropy < 0:
+        raise RuleError(f"rule '{rule_id}': entropy cannot be negative")
+
     keywords = tuple(k.lower() for k in raw.get("keywords", []))
-    return Rule(rule_id, raw["description"], severity, pattern, secret_group, keywords)
+    return Rule(
+        rule_id, raw["description"], severity, pattern, secret_group, keywords, entropy
+    )
 
 
 def parse_rules(text: str) -> list[Rule]:

@@ -10,3 +10,4 @@ GITLAB_TOKEN = "glpat" + "-" + "K3ysn1ff3rT3st" + "0" * 6
 NPM_TOKEN = "npm" + "_" + "K3ysn1ff3rT3st" + "0" * 22
 PYPI_TOKEN = "pypi" + "-AgEIcHlwaS5vcmc" + "K3ysn1ff3rT3st" + "0" * 40
 PRIVATE_KEY_HEADER = "-----BEGIN " + "RSA PRIVATE" + " KEY-----"
+RANDOM_VALUE = "k3Ysn1" + "ff3rR4" + "nd0mV4lu3"

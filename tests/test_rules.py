@@ -30,6 +30,7 @@ def test_custom_rule_is_parsed():
     ('id = "x"\ndescription = "x"\nseverity = "huge"\nregex = "a"', "severity"),
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "("', "invalid regex"),
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nsecret_group = 2', "secret_group"),
+    ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nentropy = -1', "entropy"),
 ])
 def test_invalid_rules_are_rejected(body, message):
     with pytest.raises(RuleError, match=message):
@@ -40,3 +41,12 @@ def test_duplicate_ids_are_rejected():
     rule = '[[rules]]\nid = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\n'
     with pytest.raises(RuleError, match="duplicate"):
         parse_rules(rule * 2)
+
+
+def test_entropy_threshold_filters_low_entropy_matches():
+    [rule] = parse_rules(
+        '[[rules]]\nid = "x"\ndescription = "x"\nseverity = "low"\n'
+        'regex = "[a-z0-9]+"\nentropy = 3.0\n'
+    )
+    assert rule.accepts("k3ysn1ff3rx7q")
+    assert not rule.accepts("aaaaaaaaaaaa")
