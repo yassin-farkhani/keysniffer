@@ -58,6 +58,20 @@ def test_generic_rule_ignores_non_secrets(line):
     assert rule_ids(line) == []
 
 
+@pytest.mark.parametrize("value", [
+    "password_reset_link",
+    "settings.STRIPE_API_KEY",
+    "self.secret_key_v2",
+    "your-api-key-here",
+    "changeme123456",
+    "example-token-12345",
+    "1234567890123456",
+    "sk-xxxxxxxx-12345678",
+])
+def test_generic_rule_skips_placeholder_values(value):
+    assert rule_ids(f'api_key = "{value}"') == []
+
+
 @pytest.mark.parametrize("line, rule_id", [
     (f"stripe_secret_key = '{fakes.STRIPE_KEY}'", "stripe-live-key"),
     (f"password = {fakes.PYPI_TOKEN}", "pypi-token"),

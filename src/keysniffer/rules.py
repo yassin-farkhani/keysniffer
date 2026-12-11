@@ -23,6 +23,7 @@ class Rule:
     secret_group: int = 0
     keywords: tuple[str, ...] = ()
     entropy: float = 0.0
+    allowlist: tuple[re.Pattern[str], ...] = ()
 
     def may_match(self, lowered_line: str) -> bool:
         # Cheap filter so the regex only runs on lines that could match.
@@ -31,7 +32,9 @@ class Rule:
         return any(keyword in lowered_line for keyword in self.keywords)
 
     def accepts(self, secret: str) -> bool:
-        return not self.entropy or shannon_entropy(secret) >= self.entropy
+        if self.entropy and shannon_entropy(secret) < self.entropy:
+            return False
+        return not any(pattern.search(secret) for pattern in self.allowlist)
 
 
 def _parse_rule(raw: dict, index: int) -> Rule:
@@ -62,9 +65,23 @@ def _parse_rule(raw: dict, index: int) -> Rule:
     if entropy < 0:
         raise RuleError(f"rule '{rule_id}': entropy cannot be negative")
 
-    keywords = tuple(k.lower() for k in raw.get("keywords", []))
+    allowlist = raw.get("allowlist", [])
+    if not isinstance(allowlist, list):
+        raise RuleError(f"rule '{rule_id}': allowlist must be a list of regexes")
+    try:
+        allowlist = tuple(re.compile(regex) for regex in allowlist)
+    except re.error as exc:
+        raise RuleError(f"rule '{rule_id}': invalid allowlist regex ({exc})") from None
+
     return Rule(
-        rule_id, raw["description"], severity, pattern, secret_group, keywords, entropy
+        id=rule_id,
+        description=raw["description"],
+        severity=severity,
+        pattern=pattern,
+        secret_group=secret_group,
+        keywords=tuple(k.lower() for k in raw.get("keywords", [])),
+        entropy=entropy,
+        allowlist=allowlist,
     )
 
 

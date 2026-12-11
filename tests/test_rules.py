@@ -31,6 +31,8 @@ def test_custom_rule_is_parsed():
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "("', "invalid regex"),
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nsecret_group = 2', "secret_group"),
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nentropy = -1', "entropy"),
+    ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nallowlist = "b"', "list"),
+    ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nallowlist = ["("]', "allowlist"),
 ])
 def test_invalid_rules_are_rejected(body, message):
     with pytest.raises(RuleError, match=message):
@@ -50,3 +52,12 @@ def test_entropy_threshold_filters_low_entropy_matches():
     )
     assert rule.accepts("k3ysn1ff3rx7q")
     assert not rule.accepts("aaaaaaaaaaaa")
+
+
+def test_allowlist_skips_matching_secrets():
+    [rule] = parse_rules(
+        '[[rules]]\nid = "x"\ndescription = "x"\nseverity = "low"\n'
+        'regex = "[a-z0-9]+"\nallowlist = ["^test"]\n'
+    )
+    assert rule.accepts("prod1234")
+    assert not rule.accepts("test1234")
