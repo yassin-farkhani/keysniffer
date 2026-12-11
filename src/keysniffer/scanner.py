@@ -5,6 +5,7 @@ import os
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from keysniffer.ignore import PathIgnore, inline_ignored_rules, is_ignored_inline
 from keysniffer.models import Finding, ScanResult
 from keysniffer.rules import Rule
 
@@ -19,12 +20,16 @@ MAX_FILE_SIZE = 1_000_000
 BINARY_SNIFF_BYTES = 8192
 
 
-def scan_text(text: str, path: Path, rules: Iterable[Rule]) -> Iterator[Finding]:
+def scan_text(
+    text: str, path: Path, rules: Iterable[Rule], inline_ignores: bool = True
+) -> Iterator[Finding]:
     rules = list(rules)
     for line_number, line in enumerate(text.splitlines(), start=1):
         lowered = line.lower()
+        ignored_rules = inline_ignored_rules(lowered) if inline_ignores else None
         # Spans already reported on this line. When rules overlap, the first
         # one wins, so a known token is not reported again as a generic secret.
+        # Ignored findings claim their span too, for the same reason.
         claimed: list[tuple[int, int]] = []
         for rule in rules:
             if not rule.may_match(lowered):
@@ -45,21 +50,32 @@ def scan_text(text: str, path: Path, rules: Iterable[Rule]) -> Iterator[Finding]
                     line=line_number,
                     column=start + 1,
                     secret=secret,
+                    ignored=is_ignored_inline(ignored_rules, rule.id),
                 )
 
 
-def iter_files(root: Path) -> Iterator[Path]:
+def iter_files(root: Path, ignore: PathIgnore | None = None) -> Iterator[Path]:
     if root.is_file():
         yield root
         return
+
+    def is_ignored(path: Path, is_dir: bool) -> bool:
+        return ignore is not None and ignore.matches(
+            path.relative_to(root).as_posix(), is_dir
+        )
+
     for dirpath, dirnames, filenames in os.walk(root):
+        current = Path(dirpath)
         # Editing dirnames in place tells os.walk not to descend into them.
         dirnames[:] = sorted(
             d for d in dirnames
-            if d not in EXCLUDED_DIRS and not d.endswith(".egg-info")
+            if d not in EXCLUDED_DIRS
+            and not d.endswith(".egg-info")
+            and not is_ignored(current / d, is_dir=True)
         )
         for name in sorted(filenames):
-            yield Path(dirpath) / name
+            if not is_ignored(current / name, is_dir=False):
+                yield current / name
 
 
 # Order matters: the UTF-32 LE mark starts with the UTF-16 LE one.
@@ -83,12 +99,17 @@ def decode_text(data: bytes) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
-def scan_path(root: Path, rules: Iterable[Rule]) -> ScanResult:
+def scan_path(
+    root: Path,
+    rules: Iterable[Rule],
+    ignore: PathIgnore | None = None,
+    inline_ignores: bool = True,
+) -> ScanResult:
     rules = list(rules)
     root = Path(root)
     result = ScanResult(root=root, findings=[])
 
-    for path in iter_files(root):
+    for path in iter_files(root, ignore):
         try:
             if path.stat().st_size > MAX_FILE_SIZE:
                 result.files_skipped += 1
@@ -102,6 +123,10 @@ def scan_path(root: Path, rules: Iterable[Rule]) -> ScanResult:
             continue
 
         result.files_scanned += 1
-        result.findings.extend(scan_text(text, path, rules))
+        for finding in scan_text(text, path, rules, inline_ignores):
+            if finding.ignored:
+                result.ignored.append(finding)
+            else:
+                result.findings.append(finding)
 
     return result

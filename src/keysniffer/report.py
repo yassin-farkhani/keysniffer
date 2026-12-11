@@ -79,6 +79,8 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
         summary.append(" (")
         summary.append(Text(", ").join(breakdown))
         summary.append(")")
+    if result.ignored:
+        summary.append(f", {len(result.ignored)} ignored", "dim")
     summary.append(
         f" - {_plural(result.files_scanned, 'file')} scanned, "
         f"{result.files_skipped} skipped"

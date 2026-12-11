@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from keysniffer.ignore import PathIgnore
 from keysniffer.rules import load_rules
 from keysniffer.scanner import scan_path, scan_text
 from tests import fakes
@@ -128,3 +129,65 @@ def test_text_with_byte_order_mark_is_scanned(tmp_path, encoding):
 
     assert result.files_skipped == 0
     assert [f.rule_id for f in result.findings] == ["aws-access-key-id"]
+
+
+def test_inline_ignore_marks_findings_on_that_line_only():
+    text = f"a = '{fakes.AWS_KEY}'  # keysniffer:ignore\nb = '{fakes.AWS_KEY}'\n"
+    findings = list(scan_text(text, Path("x"), RULES))
+    assert [(f.line, f.ignored) for f in findings] == [(1, True), (2, False)]
+
+
+def test_inline_ignore_can_target_one_rule():
+    marker = "# keysniffer:ignore[npm-token]"
+    text = f"a = '{fakes.AWS_KEY}' b = '{fakes.NPM_TOKEN}'  {marker}\n"
+    findings = {f.rule_id: f.ignored for f in scan_text(text, Path("x"), RULES)}
+    assert findings == {"aws-access-key-id": False, "npm-token": True}
+
+
+def test_ignored_known_token_is_not_reported_as_generic():
+    text = f"password = {fakes.PYPI_TOKEN}  # keysniffer:ignore[pypi-token]\n"
+    [finding] = scan_text(text, Path("x"), RULES)
+    assert finding.rule_id == "pypi-token"
+    assert finding.ignored
+
+
+def test_inline_ignores_can_be_disabled():
+    text = f"a = '{fakes.AWS_KEY}'  # keysniffer:ignore\n"
+    [finding] = scan_text(text, Path("x"), RULES, inline_ignores=False)
+    assert not finding.ignored
+
+
+def test_scan_path_separates_ignored_findings(tmp_path):
+    (tmp_path / "a.py").write_text(
+        f"k1 = '{fakes.AWS_KEY}'\nk2 = '{fakes.AWS_KEY}'  # keysniffer:ignore\n"
+    )
+    result = scan_path(tmp_path, RULES)
+    assert [f.line for f in result.findings] == [1]
+    assert [f.line for f in result.ignored] == [2]
+
+
+def test_scan_path_skips_ignored_paths(tmp_path):
+    (tmp_path / "app.py").write_text(f"KEY = '{fakes.AWS_KEY}'\n")
+    fixtures = tmp_path / "tests" / "fixtures"
+    fixtures.mkdir(parents=True)
+    (fixtures / "creds.env").write_text(f"KEY={fakes.AWS_KEY}\n")
+    (tmp_path / "bundle.min.js").write_text(f"var k='{fakes.AWS_KEY}'\n")
+
+    ignore = PathIgnore.parse("fixtures/\n*.min.js\n")
+    result = scan_path(tmp_path, RULES, ignore)
+
+    assert [f.path.name for f in result.findings] == ["app.py"]
+    assert result.files_scanned == 1
+
+
+def test_negated_pattern_re_includes_a_file(tmp_path):
+    fixtures = tmp_path / "fixtures"
+    fixtures.mkdir()
+    (fixtures / "fake.env").write_text(f"KEY={fakes.AWS_KEY}\n")
+    (fixtures / "real.env").write_text(f"KEY={fakes.AWS_KEY}\n")
+
+    ignore = PathIgnore.parse("fixtures/*\n!fixtures/real.env\n")
+    result = scan_path(tmp_path, RULES, ignore)
+
+    assert [f.path.name for f in result.findings] == ["real.env"]
+

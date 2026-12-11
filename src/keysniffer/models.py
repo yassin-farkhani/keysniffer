@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
@@ -29,6 +29,7 @@ class Finding:
     line: int
     column: int
     secret: str
+    ignored: bool = False
 
     @property
     def masked(self) -> str:
@@ -41,3 +42,4 @@ class ScanResult:
     findings: list[Finding]
     files_scanned: int = 0
     files_skipped: int = 0
+    ignored: list[Finding] = field(default_factory=list)
