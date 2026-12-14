@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections import Counter
-from pathlib import Path
 
 from rich.console import Console
 from rich.text import Text
@@ -25,15 +24,6 @@ _SEVERITY_STYLE = {
 _INDENT = " " * 12
 
 
-def _display_path(path: Path, root: Path) -> str:
-    if root.is_file():
-        return path.name
-    try:
-        return path.relative_to(root).as_posix()
-    except ValueError:
-        return path.as_posix()
-
-
 def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
@@ -48,7 +38,7 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
     )
 
     for finding in findings:
-        location = f"{_display_path(finding.path, result.root)}:{finding.line}:{finding.column}"
+        location = f"{result.display_path(finding.path)}:{finding.line}:{finding.column}"
         label = f"[{finding.severity.upper()}]"
         # Text is never parsed as Rich markup, so file names print as is.
         console.print(
@@ -81,6 +71,8 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
         summary.append(")")
     if result.ignored:
         summary.append(f", {len(result.ignored)} ignored", "dim")
+    if result.baselined:
+        summary.append(f", {len(result.baselined)} in baseline", "dim")
     summary.append(
         f" - {_plural(result.files_scanned, 'file')} scanned, "
         f"{result.files_skipped} skipped"

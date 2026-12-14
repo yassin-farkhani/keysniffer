@@ -19,7 +19,8 @@ Options for `keysniffer scan [PATH]`:
 |---|---|
 | `--rules FILE` | Use a custom TOML rules file instead of the built-in rules. |
 | `--ignore-file FILE` | Read paths to skip from `FILE` instead of `.keysnifferignore`. |
-| `--no-ignore` | Report everything: ignore comments and ignore files are not applied. |
+| `--baseline FILE` | Read known findings from `FILE` instead of `.keysniffer-baseline.json`. |
+| `--no-ignore` | Report everything: ignore comments, ignore file and baseline are not applied. |
 
 ## Ignoring false positives
 
@@ -45,8 +46,26 @@ tests/fixtures/*
 As in Git, a file cannot be re-included if its parent directory is excluded:
 use `tests/fixtures/*` rather than `tests/fixtures/` when you need `!`.
 
-Ignored findings still appear as a count in the summary, so they are never
-hidden completely. Use `--no-ignore` to review all of them.
+**Findings you already know about.** When you adopt Keysniffer in an existing
+project, record the current findings in a baseline and fix them over time.
+`scan` then reports only new ones:
+
+```bash
+keysniffer baseline path/to/project   # writes .keysniffer-baseline.json
+keysniffer scan path/to/project       # 0 findings, 5 in baseline
+```
+
+The baseline stores the rule, the file and a SHA-256 hash of each secret,
+never the secret itself. A hash of a long random token cannot be reversed, but
+a short or common password can be guessed from it: rotate those instead of
+adding them to the baseline. Line numbers are only there for reference, so a
+known secret that moves to another line is still recognised.
+Run `keysniffer baseline` again to refresh it after fixing findings.
+`keysniffer baseline` accepts `--rules`, `--ignore-file`, `--no-ignore` and
+`--output FILE`.
+
+Ignored and baselined findings still appear as counts in the summary, so they
+are never hidden completely. Use `--no-ignore` to review all of them.
 
 ## Running the tests
 

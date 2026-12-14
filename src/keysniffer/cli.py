@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 
 from keysniffer import __version__
-from keysniffer.ignore import IGNORE_FILE_NAME, IgnoreFileError, PathIgnore
+from keysniffer.baseline import BASELINE_FILE_NAME, Baseline, default_baseline_path
+from keysniffer.ignore import IGNORE_FILE_NAME, PathIgnore
+from keysniffer.models import ScanResult
 from keysniffer.report import print_report
 from keysniffer.rules import RuleError, load_rules
 from keysniffer.scanner import decode_text, scan_path
@@ -15,6 +17,22 @@ from keysniffer.scanner import decode_text, scan_path
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
 EXIT_ERROR = 2
+
+
+class CliError(Exception):
+    pass
+
+
+def _add_scan_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("path", nargs="?", default=".", type=Path,
+                        help="file or directory to scan (default: current directory)")
+    parser.add_argument("--rules", type=Path, metavar="FILE",
+                        help="use a custom TOML rules file instead of the built-in rules")
+    ignores = parser.add_mutually_exclusive_group()
+    ignores.add_argument("--ignore-file", type=Path, metavar="FILE",
+                         help=f"paths to skip (default: {IGNORE_FILE_NAME} in PATH)")
+    ignores.add_argument("--no-ignore", action="store_true",
+                         help="report everything: no ignore comments, ignore file or baseline")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,16 +44,24 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     scan = commands.add_parser("scan", help="scan a file or directory")
-    scan.add_argument("path", nargs="?", default=".", type=Path,
-                      help="file or directory to scan (default: current directory)")
-    scan.add_argument("--rules", type=Path, metavar="FILE",
-                      help="use a custom TOML rules file instead of the built-in rules")
-    ignores = scan.add_mutually_exclusive_group()
-    ignores.add_argument("--ignore-file", type=Path, metavar="FILE",
-                         help=f"paths to skip (default: {IGNORE_FILE_NAME} in PATH)")
-    ignores.add_argument("--no-ignore", action="store_true",
-                         help="report everything, ignoring inline comments and ignore files")
+    _add_scan_options(scan)
+    scan.add_argument("--baseline", type=Path, metavar="FILE",
+                      help=f"known findings to leave out (default: {BASELINE_FILE_NAME} in PATH)")
+
+    baseline = commands.add_parser(
+        "baseline", help="record the current findings as known, so scan leaves them out"
+    )
+    _add_scan_options(baseline)
+    baseline.add_argument("-o", "--output", type=Path, metavar="FILE",
+                          help=f"file to write (default: {BASELINE_FILE_NAME} in PATH)")
     return parser
+
+
+def read_text_file(path: Path) -> str:
+    text = decode_text(path.read_bytes())
+    if text is None:
+        raise ValueError("not a text file")
+    return text
 
 
 def load_path_ignore(args: argparse.Namespace) -> PathIgnore | None:
@@ -46,36 +72,67 @@ def load_path_ignore(args: argparse.Namespace) -> PathIgnore | None:
         path = args.path / IGNORE_FILE_NAME
         if not path.is_file():
             return None
-    text = decode_text(path.read_bytes())
-    if text is None:
-        raise IgnoreFileError("not a text file")
-    return PathIgnore.parse(text)
+    return PathIgnore.parse(read_text_file(path))
 
 
-def run_scan(args: argparse.Namespace) -> int:
+def load_baseline(args: argparse.Namespace) -> Baseline | None:
+    if args.no_ignore:
+        return None
+    path = args.baseline
+    if path is None:
+        path = default_baseline_path(args.path)
+        if not path.is_file():
+            return None
+    return Baseline.parse(read_text_file(path))
+
+
+def scan(args: argparse.Namespace) -> ScanResult:
     if not args.path.exists():
-        print(f"keysniffer: error: path not found: {args.path}", file=sys.stderr)
-        return EXIT_ERROR
-
+        raise CliError(f"path not found: {args.path}")
     try:
         rules = load_rules(args.rules)
     except (RuleError, OSError) as exc:
-        print(f"keysniffer: error: could not load rules: {exc}", file=sys.stderr)
-        return EXIT_ERROR
-
+        raise CliError(f"could not load rules: {exc}") from None
     try:
         ignore = load_path_ignore(args)
-    except (IgnoreFileError, OSError) as exc:
-        print(f"keysniffer: error: could not load ignore file: {exc}", file=sys.stderr)
-        return EXIT_ERROR
+    except (ValueError, OSError) as exc:
+        raise CliError(f"could not load ignore file: {exc}") from None
+    return scan_path(args.path, rules, ignore, inline_ignores=not args.no_ignore)
 
-    result = scan_path(args.path, rules, ignore, inline_ignores=not args.no_ignore)
+
+def run_scan(args: argparse.Namespace) -> int:
+    if args.no_ignore and args.baseline:
+        raise CliError("--baseline cannot be used with --no-ignore")
+    # Loaded before scanning so a broken baseline fails fast.
+    try:
+        baseline = load_baseline(args)
+    except (ValueError, OSError) as exc:
+        raise CliError(f"could not load baseline: {exc}") from None
+
+    result = scan(args)
+    if baseline is not None:
+        baseline.apply(result)
     print_report(result)
     return EXIT_FINDINGS if result.findings else EXIT_CLEAN
 
 
+def run_baseline(args: argparse.Namespace) -> int:
+    result = scan(args)
+    output = args.output or default_baseline_path(args.path)
+    try:
+        output.write_text(Baseline.render(result), encoding="utf-8", newline="\n")
+    except OSError as exc:
+        raise CliError(f"could not write baseline: {exc}") from None
+    count = len(result.findings)
+    print(f"Baseline with {count} finding{'' if count == 1 else 's'} written to {output}")
+    return EXIT_CLEAN
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "scan":
-        return run_scan(args)
-    return EXIT_ERROR
+    commands = {"scan": run_scan, "baseline": run_baseline}
+    try:
+        return commands[args.command](args)
+    except CliError as exc:
+        print(f"keysniffer: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR

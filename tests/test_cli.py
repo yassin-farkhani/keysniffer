@@ -1,3 +1,5 @@
+import json
+
 from keysniffer.cli import EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, main
 from tests import fakes
 
@@ -93,4 +95,67 @@ def test_no_ignore_reports_everything(tmp_path, capsys):
     (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'  # keysniffer:ignore\n")
     assert main(["scan", str(tmp_path), "--no-ignore"]) == EXIT_FINDINGS
     assert "2 findings (2 high) - 3 files scanned" in capsys.readouterr().out
+
+
+def test_baseline_command_writes_hashes_to_the_scanned_directory(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    assert main(["baseline", str(tmp_path)]) == EXIT_CLEAN
+    assert "Baseline with 1 finding written to" in capsys.readouterr().out
+
+    text = (tmp_path / ".keysniffer-baseline.json").read_text("utf-8")
+    assert fakes.AWS_KEY not in text
+    assert json.loads(text)["findings"][0]["path"] == "a.py"
+
+
+def test_scan_leaves_out_baselined_findings(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    main(["baseline", str(tmp_path)])
+    capsys.readouterr()
+
+    assert main(["scan", str(tmp_path)]) == EXIT_CLEAN
+    assert "0 findings, 1 in baseline - 2 files scanned" in capsys.readouterr().out
+
+
+def test_new_secret_is_reported_despite_baseline(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    main(["baseline", str(tmp_path)])
+    (tmp_path / "b.py").write_text(f"t = '{fakes.NPM_TOKEN}'\n")
+    capsys.readouterr()
+
+    assert main(["scan", str(tmp_path)]) == EXIT_FINDINGS
+    output = capsys.readouterr().out
+    assert "npm-token" in output
+    assert "aws-access-key-id" not in output
+
+
+def test_baseline_leaves_out_ignored_findings(tmp_path):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'  # keysniffer:ignore\n")
+    main(["baseline", str(tmp_path)])
+    data = json.loads((tmp_path / ".keysniffer-baseline.json").read_text("utf-8"))
+    assert data["findings"] == []
+
+
+def test_baseline_in_custom_location(tmp_path):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    baseline = tmp_path.parent / f"{tmp_path.name}-baseline.json"
+    main(["baseline", str(tmp_path), "--output", str(baseline)])
+    assert main(["scan", str(tmp_path), "--baseline", str(baseline)]) == EXIT_CLEAN
+
+
+def test_no_ignore_also_skips_the_baseline(tmp_path):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    main(["baseline", str(tmp_path)])
+    assert main(["scan", str(tmp_path), "--no-ignore"]) == EXIT_FINDINGS
+
+
+def test_baseline_and_no_ignore_together_is_an_error(tmp_path, capsys):
+    args = ["scan", str(tmp_path), "--no-ignore", "--baseline", str(tmp_path / "b.json")]
+    assert main(args) == EXIT_ERROR
+    assert "cannot be used with --no-ignore" in capsys.readouterr().err
+
+
+def test_broken_baseline_is_an_error(tmp_path, capsys):
+    (tmp_path / ".keysniffer-baseline.json").write_text("{")
+    assert main(["scan", str(tmp_path)]) == EXIT_ERROR
+    assert "could not load baseline" in capsys.readouterr().err
 

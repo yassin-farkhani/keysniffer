@@ -43,3 +43,12 @@ class ScanResult:
     files_scanned: int = 0
     files_skipped: int = 0
     ignored: list[Finding] = field(default_factory=list)
+    baselined: list[Finding] = field(default_factory=list)
+
+    def display_path(self, path: Path) -> str:
+        if self.root.is_file():
+            return path.name
+        try:
+            return path.relative_to(self.root).as_posix()
+        except ValueError:
+            return path.as_posix()
