@@ -59,17 +59,18 @@ class Baseline:
 
     @staticmethod
     def render(result: ScanResult) -> str:
+        # A secret found in several commits gets a single entry.
+        entries: dict[_Key, dict] = {}
+        for finding in result.findings:
+            key = _key(finding, result)
+            entries.setdefault(key, {
+                "rule_id": key.rule_id,
+                "path": key.path,
+                "line": finding.line,
+                "hash": key.hash,
+            })
         entries = sorted(
-            (
-                {
-                    "rule_id": finding.rule_id,
-                    "path": result.display_path(finding.path),
-                    "line": finding.line,
-                    "hash": secret_hash(finding.secret),
-                }
-                for finding in result.findings
-            ),
-            key=lambda e: (e["path"], e["line"], e["rule_id"]),
+            entries.values(), key=lambda e: (e["path"], e["line"], e["rule_id"])
         )
         document = {"version": BASELINE_VERSION, "findings": entries}
         return json.dumps(document, indent=2) + "\n"

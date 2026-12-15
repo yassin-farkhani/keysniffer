@@ -18,9 +18,29 @@ Options for `keysniffer scan [PATH]`:
 | Option | What it does |
 |---|---|
 | `--rules FILE` | Use a custom TOML rules file instead of the built-in rules. |
+| `--history` | Scan every commit in the Git history instead of the files on disk. |
 | `--ignore-file FILE` | Read paths to skip from `FILE` instead of `.keysnifferignore`. |
 | `--baseline FILE` | Read known findings from `FILE` instead of `.keysniffer-baseline.json`. |
 | `--no-ignore` | Report everything: ignore comments, ignore file and baseline are not applied. |
+
+## Scanning Git history
+
+Deleting a secret in a new commit does not remove it from the repository:
+anyone who clones it can still read the old commits. `--history` scans the
+lines added by every commit reachable from `HEAD`, and each finding shows the
+commit, date and author that introduced it:
+
+```text
+[HIGH]      github-token  deploy.yml:4:15
+            GitHub personal access, OAuth or app token
+            ghp_********************************0000
+            commit 98a9e6a3 on 2026-12-15 by Jane Doe <jane@example.com>
+```
+
+A secret is reported once, in the commit that added it. Renaming the file or
+deleting the line later does not report it again. Scanning a subdirectory
+limits the history to that directory. Ignore comments, `.keysnifferignore`
+and the baseline work the same way as on files.
 
 ## Ignoring false positives
 

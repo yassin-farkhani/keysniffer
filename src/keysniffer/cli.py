@@ -8,11 +8,12 @@ from pathlib import Path
 
 from keysniffer import __version__
 from keysniffer.baseline import BASELINE_FILE_NAME, Baseline, default_baseline_path
+from keysniffer.git import GitError
 from keysniffer.ignore import IGNORE_FILE_NAME, PathIgnore
 from keysniffer.models import ScanResult
 from keysniffer.report import print_report
 from keysniffer.rules import RuleError, load_rules
-from keysniffer.scanner import decode_text, scan_path
+from keysniffer.scanner import decode_text, scan_history, scan_path
 
 EXIT_CLEAN = 0
 EXIT_FINDINGS = 1
@@ -28,6 +29,8 @@ def _add_scan_options(parser: argparse.ArgumentParser) -> None:
                         help="file or directory to scan (default: current directory)")
     parser.add_argument("--rules", type=Path, metavar="FILE",
                         help="use a custom TOML rules file instead of the built-in rules")
+    parser.add_argument("--history", action="store_true",
+                        help="scan every commit in the Git history instead of the files on disk")
     ignores = parser.add_mutually_exclusive_group()
     ignores.add_argument("--ignore-file", type=Path, metavar="FILE",
                          help=f"paths to skip (default: {IGNORE_FILE_NAME} in PATH)")
@@ -97,7 +100,16 @@ def scan(args: argparse.Namespace) -> ScanResult:
         ignore = load_path_ignore(args)
     except (ValueError, OSError) as exc:
         raise CliError(f"could not load ignore file: {exc}") from None
-    return scan_path(args.path, rules, ignore, inline_ignores=not args.no_ignore)
+
+    inline_ignores = not args.no_ignore
+    if not args.history:
+        return scan_path(args.path, rules, ignore, inline_ignores)
+    if not args.path.is_dir():
+        raise CliError("--history needs a directory inside a Git repository")
+    try:
+        return scan_history(args.path, rules, ignore, inline_ignores)
+    except GitError as exc:
+        raise CliError(f"could not read Git history: {exc}") from None
 
 
 def run_scan(args: argparse.Namespace) -> int:

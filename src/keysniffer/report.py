@@ -53,6 +53,16 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
         )
         console.print(Text(_INDENT + finding.description, style="dim"), soft_wrap=True)
         console.print(Text(_INDENT + finding.masked), soft_wrap=True)
+        if finding.commit is not None:
+            commit = finding.commit
+            console.print(
+                Text(
+                    f"{_INDENT}commit {commit.sha[:8]} on {commit.date[:10]}"
+                    f" by {commit.author} <{commit.email}>",
+                    style="dim",
+                ),
+                soft_wrap=True,
+            )
         console.print()
 
     summary = Text.assemble((
@@ -73,8 +83,11 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
         summary.append(f", {len(result.ignored)} ignored", "dim")
     if result.baselined:
         summary.append(f", {len(result.baselined)} in baseline", "dim")
-    summary.append(
-        f" - {_plural(result.files_scanned, 'file')} scanned, "
-        f"{result.files_skipped} skipped"
-    )
+    if result.commits_scanned is None:
+        summary.append(
+            f" - {_plural(result.files_scanned, 'file')} scanned, "
+            f"{result.files_skipped} skipped"
+        )
+    else:
+        summary.append(f" - {_plural(result.commits_scanned, 'commit')} scanned")
     console.print(summary, soft_wrap=True)

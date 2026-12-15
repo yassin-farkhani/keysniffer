@@ -3,8 +3,11 @@ from __future__ import annotations
 import codecs
 import os
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
+from keysniffer.diff import parse_diff
+from keysniffer.git import iter_commits
 from keysniffer.ignore import PathIgnore, inline_ignored_rules, is_ignored_inline
 from keysniffer.models import Finding, ScanResult
 from keysniffer.rules import Rule
@@ -54,6 +57,10 @@ def scan_text(
                 )
 
 
+def _is_excluded_dir(name: str) -> bool:
+    return name in EXCLUDED_DIRS or name.endswith(".egg-info")
+
+
 def iter_files(root: Path, ignore: PathIgnore | None = None) -> Iterator[Path]:
     if root.is_file():
         yield root
@@ -69,9 +76,7 @@ def iter_files(root: Path, ignore: PathIgnore | None = None) -> Iterator[Path]:
         # Editing dirnames in place tells os.walk not to descend into them.
         dirnames[:] = sorted(
             d for d in dirnames
-            if d not in EXCLUDED_DIRS
-            and not d.endswith(".egg-info")
-            and not is_ignored(current / d, is_dir=True)
+            if not _is_excluded_dir(d) and not is_ignored(current / d, is_dir=True)
         )
         for name in sorted(filenames):
             if not is_ignored(current / name, is_dir=False):
@@ -124,9 +129,53 @@ def scan_path(
 
         result.files_scanned += 1
         for finding in scan_text(text, path, rules, inline_ignores):
-            if finding.ignored:
-                result.ignored.append(finding)
-            else:
-                result.findings.append(finding)
+            _add(result, finding)
 
     return result
+
+
+def _add(result: ScanResult, finding: Finding) -> None:
+    if finding.ignored:
+        result.ignored.append(finding)
+    else:
+        result.findings.append(finding)
+
+
+def scan_diff(
+    diff_text: str,
+    root: Path,
+    rules: Iterable[Rule],
+    ignore: PathIgnore | None = None,
+    inline_ignores: bool = True,
+) -> Iterator[Finding]:
+    # Only added lines are scanned: a secret is reported in the commit that
+    # introduced it, not again when it is removed.
+    rules = list(rules)
+    for diff_file in parse_diff(diff_text):
+        if any(_is_excluded_dir(part) for part in diff_file.path.split("/")[:-1]):
+            continue
+        if ignore is not None and ignore.matches_file(diff_file.path):
+            continue
+        path = root / diff_file.path
+        for line_number, line in diff_file.added:
+            for finding in scan_text(line, path, rules, inline_ignores):
+                yield replace(finding, line=line_number)
+
+
+def scan_history(
+    root: Path,
+    rules: Iterable[Rule],
+    ignore: PathIgnore | None = None,
+    inline_ignores: bool = True,
+) -> ScanResult:
+    rules = list(rules)
+    root = Path(root)
+    result = ScanResult(root=root, findings=[], commits_scanned=0)
+
+    for commit, diff_text in iter_commits(root):
+        result.commits_scanned += 1
+        for finding in scan_diff(diff_text, root, rules, ignore, inline_ignores):
+            _add(result, replace(finding, commit=commit))
+
+    return result
+

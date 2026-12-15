@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import codecs
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -20,7 +19,8 @@ def _parse_path(raw: str) -> str | None:
         return None
     # Git quotes paths with unusual characters and escapes bytes in octal.
     if raw.startswith('"') and raw.endswith('"'):
-        raw = codecs.escape_decode(raw[1:-1])[0].decode("utf-8", errors="replace")
+        escaped = raw[1:-1].encode("utf-8").decode("unicode_escape")
+        raw = escaped.encode("latin-1").decode("utf-8", errors="replace")
     return raw.removeprefix("b/")
 
 
@@ -28,7 +28,10 @@ def parse_diff(text: str) -> Iterator[DiffFile]:
     current: DiffFile | None = None
     line_number = old_left = new_left = 0
 
-    for line in text.splitlines():
+    # Not splitlines(): it also splits on form feeds and other characters
+    # that can appear inside a line, which would break the hunk counts.
+    for line in text.split("\n"):
+        line = line.removesuffix("\r")
         if old_left or new_left:
             if line.startswith("+"):
                 if current is not None:

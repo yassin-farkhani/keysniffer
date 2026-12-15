@@ -108,3 +108,12 @@ class PathIgnore:
             if pattern.regex.fullmatch(relative_path):
                 ignored = not pattern.negate
         return ignored
+
+    def matches_file(self, relative_path: str) -> bool:
+        # For paths that do not come from walking the disk, such as Git diffs.
+        # As in Git, a file inside an ignored directory is always ignored.
+        parts = relative_path.split("/")
+        for depth in range(1, len(parts)):
+            if self.matches("/".join(parts[:depth]), is_dir=True):
+                return True
+        return self.matches(relative_path)

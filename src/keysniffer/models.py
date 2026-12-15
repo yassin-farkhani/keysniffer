@@ -21,6 +21,14 @@ def mask_secret(secret: str) -> str:
 
 
 @dataclass(frozen=True)
+class Commit:
+    sha: str
+    author: str
+    email: str
+    date: str  # ISO 8601, as Git prints it
+
+
+@dataclass(frozen=True)
 class Finding:
     rule_id: str
     description: str
@@ -30,6 +38,7 @@ class Finding:
     column: int
     secret: str
     ignored: bool = False
+    commit: Commit | None = None
 
     @property
     def masked(self) -> str:
@@ -44,6 +53,8 @@ class ScanResult:
     files_skipped: int = 0
     ignored: list[Finding] = field(default_factory=list)
     baselined: list[Finding] = field(default_factory=list)
+    # Set only when scanning Git history.
+    commits_scanned: int | None = None
 
     def display_path(self, path: Path) -> str:
         if self.root.is_file():

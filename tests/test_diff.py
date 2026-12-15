@@ -95,3 +95,13 @@ diff --git "a/caf\\303\\251 menu.txt" "b/caf\\303\\251 menu.txt"
 """
     [diff_file] = parse_diff(text)
     assert diff_file.path == "café menu.txt"
+
+
+def test_form_feed_inside_a_line_does_not_split_it():
+    text = (
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n"
+        "@@ -0,0 +1,2 @@\n+x = 1  \f# page\n+y = 2\n"
+    )
+    [diff_file] = parse_diff(text)
+    assert diff_file.added == [(1, "x = 1  \f# page"), (2, "y = 2")]
+

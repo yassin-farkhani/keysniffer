@@ -2,6 +2,7 @@ import json
 
 from keysniffer.cli import EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, main
 from tests import fakes
+from tests.gitrepo import Repo, requires_git
 
 
 def test_exit_code_is_clean_when_nothing_found(tmp_path, capsys):
@@ -158,4 +159,41 @@ def test_broken_baseline_is_an_error(tmp_path, capsys):
     (tmp_path / ".keysniffer-baseline.json").write_text("{")
     assert main(["scan", str(tmp_path)]) == EXIT_ERROR
     assert "could not load baseline" in capsys.readouterr().err
+
+
+@requires_git
+def test_history_report_shows_the_commit(tmp_path, capsys):
+    repo = Repo(tmp_path)
+    sha = repo.commit({"a.py": f"k = '{fakes.AWS_KEY}'\n"})
+    repo.commit(remove=["a.py"])
+
+    assert main(["scan", str(tmp_path), "--history"]) == EXIT_FINDINGS
+    output = capsys.readouterr().out
+    assert f"commit {sha[:8]} on 2026-01-02 by Test Author <author@example.com>" in output
+    assert "1 finding (1 high) - 2 commits scanned" in output
+
+
+@requires_git
+def test_history_baseline_has_one_entry_per_secret(tmp_path, capsys):
+    repo = Repo(tmp_path)
+    repo.commit({"a.py": f"k = '{fakes.AWS_KEY}'\n"})
+    repo.commit({"a.py": f"k = '{fakes.AWS_KEY}'\nx = 1\nk2 = '{fakes.AWS_KEY}'\n"})
+
+    assert main(["baseline", str(tmp_path), "--history"]) == EXIT_CLEAN
+    data = json.loads((tmp_path / ".keysniffer-baseline.json").read_text("utf-8"))
+    assert len(data["findings"]) == 1
+    assert main(["scan", str(tmp_path), "--history"]) == EXIT_CLEAN
+
+
+def test_history_needs_a_directory(tmp_path, capsys):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    assert main(["scan", str(tmp_path / "a.py"), "--history"]) == EXIT_ERROR
+    assert "--history needs a directory" in capsys.readouterr().err
+
+
+@requires_git
+def test_history_outside_a_repository_is_an_error(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    assert main(["scan", str(tmp_path), "--history"]) == EXIT_ERROR
+    assert "could not read Git history: not a Git repository" in capsys.readouterr().err
 
