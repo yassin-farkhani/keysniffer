@@ -21,10 +21,14 @@ _CONFIG = (
     "-c", "core.quotePath=false",
     "-c", "i18n.logOutputEncoding=utf-8",
 )
-_LOG_OPTIONS = (
+_DIFF_OPTIONS = (
     "--patch", "--unified=0", "--relative",
-    "--no-color", "--no-ext-diff", "--no-textconv", "--no-show-signature",
+    "--no-color", "--no-ext-diff", "--no-textconv",
     "--src-prefix=a/", "--dst-prefix=b/",
+)
+_LOG_OPTIONS = (
+    *_DIFF_OPTIONS,
+    "--no-show-signature",
     # Each commit starts with a NUL byte, which cannot appear in a text diff.
     "--format=%x00%H%x1f%an%x1f%ae%x1f%aI",
 )
@@ -85,3 +89,15 @@ def iter_commits(path: Path) -> Iterator[tuple[Commit, str]]:
             stderr.seek(0)
             message = stderr.read().decode("utf-8", errors="replace").strip()
             raise GitError(message or "git log failed")
+
+
+# What `git commit` would record now: the index, not the working tree, so a
+# file staged with a secret and cleaned up afterwards is still caught.
+def staged_diff(path: Path) -> str:
+    _check_repository(path)
+    done = _run(path, "diff", "--cached", *_DIFF_OPTIONS, "--", ".")
+    if done.returncode != 0:
+        message = done.stderr.decode("utf-8", errors="replace").strip()
+        raise GitError(message or "git diff failed")
+    return done.stdout.decode("utf-8", errors="replace")
+

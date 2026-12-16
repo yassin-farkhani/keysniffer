@@ -6,8 +6,8 @@ from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from pathlib import Path
 
-from keysniffer.diff import parse_diff
-from keysniffer.git import iter_commits
+from keysniffer.diff import DiffFile, parse_diff
+from keysniffer.git import iter_commits, staged_diff
 from keysniffer.ignore import PathIgnore, inline_ignored_rules, is_ignored_inline
 from keysniffer.models import Finding, ScanResult
 from keysniffer.rules import Rule
@@ -141,6 +141,24 @@ def _add(result: ScanResult, finding: Finding) -> None:
         result.findings.append(finding)
 
 
+def _diff_files(diff_text: str, ignore: PathIgnore | None) -> Iterator[DiffFile]:
+    for diff_file in parse_diff(diff_text):
+        if any(_is_excluded_dir(part) for part in diff_file.path.split("/")[:-1]):
+            continue
+        if ignore is not None and ignore.matches_file(diff_file.path):
+            continue
+        yield diff_file
+
+
+def _scan_added_lines(
+    diff_file: DiffFile, root: Path, rules: list[Rule], inline_ignores: bool
+) -> Iterator[Finding]:
+    path = root / diff_file.path
+    for line_number, line in diff_file.added:
+        for finding in scan_text(line, path, rules, inline_ignores):
+            yield replace(finding, line=line_number)
+
+
 def scan_diff(
     diff_text: str,
     root: Path,
@@ -151,15 +169,8 @@ def scan_diff(
     # Only added lines are scanned: a secret is reported in the commit that
     # introduced it, not again when it is removed.
     rules = list(rules)
-    for diff_file in parse_diff(diff_text):
-        if any(_is_excluded_dir(part) for part in diff_file.path.split("/")[:-1]):
-            continue
-        if ignore is not None and ignore.matches_file(diff_file.path):
-            continue
-        path = root / diff_file.path
-        for line_number, line in diff_file.added:
-            for finding in scan_text(line, path, rules, inline_ignores):
-                yield replace(finding, line=line_number)
+    for diff_file in _diff_files(diff_text, ignore):
+        yield from _scan_added_lines(diff_file, root, rules, inline_ignores)
 
 
 def scan_history(
@@ -176,6 +187,24 @@ def scan_history(
         result.commits_scanned += 1
         for finding in scan_diff(diff_text, root, rules, ignore, inline_ignores):
             _add(result, replace(finding, commit=commit))
+
+    return result
+
+
+def scan_staged(
+    root: Path,
+    rules: Iterable[Rule],
+    ignore: PathIgnore | None = None,
+    inline_ignores: bool = True,
+) -> ScanResult:
+    rules = list(rules)
+    root = Path(root)
+    result = ScanResult(root=root, findings=[], staged=True)
+
+    for diff_file in _diff_files(staged_diff(root), ignore):
+        result.files_scanned += 1
+        for finding in _scan_added_lines(diff_file, root, rules, inline_ignores):
+            _add(result, finding)
 
     return result
 

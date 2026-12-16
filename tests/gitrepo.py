@@ -34,13 +34,19 @@ class Repo:
         )
         return done.stdout.strip()
 
-    def commit(self, files=None, remove=()):
-        for name, content in (files or {}).items():
+    def write(self, files):
+        for name, content in files.items():
             path = self.path / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content.encode("utf-8"))
+
+    def stage(self, files=None, remove=()):
+        self.write(files or {})
         for name in remove:
             (self.path / name).unlink()
         self.git("add", "--all")
+
+    def commit(self, files=None, remove=()):
+        self.stage(files, remove)
         self.git("commit", "--quiet", "--no-verify", "--allow-empty", "-m", "change")
         return self.git("rev-parse", "HEAD")

@@ -19,6 +19,7 @@ Options for `keysniffer scan [PATH]`:
 |---|---|
 | `--rules FILE` | Use a custom TOML rules file instead of the built-in rules. |
 | `--history` | Scan every commit in the Git history instead of the files on disk. |
+| `--staged` | Scan only the changes staged for the next commit. |
 | `--ignore-file FILE` | Read paths to skip from `FILE` instead of `.keysnifferignore`. |
 | `--baseline FILE` | Read known findings from `FILE` instead of `.keysniffer-baseline.json`. |
 | `--no-ignore` | Report everything: ignore comments, ignore file and baseline are not applied. |
@@ -41,6 +42,12 @@ A secret is reported once, in the commit that added it. Renaming the file or
 deleting the line later does not report it again. Scanning a subdirectory
 limits the history to that directory. Ignore comments, `.keysnifferignore`
 and the baseline work the same way as on files.
+
+`--staged` scans what `git commit` would record right now: the lines added in
+the index, not the files on disk. A secret that was staged and then removed
+from the file without running `git add` again is still reported, because it
+would still be committed. It exits with `1` when it finds something, so it can
+block a commit from a pre-commit hook.
 
 ## Ignoring false positives
 

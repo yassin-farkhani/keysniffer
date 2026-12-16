@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from keysniffer.cli import EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, main
 from tests import fakes
 from tests.gitrepo import Repo, requires_git
@@ -196,4 +198,22 @@ def test_history_outside_a_repository_is_an_error(tmp_path, capsys, monkeypatch)
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     assert main(["scan", str(tmp_path), "--history"]) == EXIT_ERROR
     assert "could not read Git history: not a Git repository" in capsys.readouterr().err
+
+
+@requires_git
+def test_staged_blocks_a_commit_with_a_secret(tmp_path, capsys):
+    repo = Repo(tmp_path)
+    repo.commit({"a.py": "x = 1\n"})
+    repo.stage({"b.py": f"k = '{fakes.AWS_KEY}'\n"})
+
+    assert main(["scan", str(tmp_path), "--staged"]) == EXIT_FINDINGS
+    assert "1 finding (1 high) - 1 staged file scanned" in capsys.readouterr().out
+
+    repo.git("rm", "--cached", "--quiet", "b.py")
+    assert main(["scan", str(tmp_path), "--staged"]) == EXIT_CLEAN
+
+
+def test_staged_and_history_cannot_be_combined(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["scan", str(tmp_path), "--staged", "--history"])
 

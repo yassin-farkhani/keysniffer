@@ -83,11 +83,13 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
         summary.append(f", {len(result.ignored)} ignored", "dim")
     if result.baselined:
         summary.append(f", {len(result.baselined)} in baseline", "dim")
-    if result.commits_scanned is None:
+    if result.commits_scanned is not None:
+        summary.append(f" - {_plural(result.commits_scanned, 'commit')} scanned")
+    elif result.staged:
+        summary.append(f" - {_plural(result.files_scanned, 'staged file')} scanned")
+    else:
         summary.append(
             f" - {_plural(result.files_scanned, 'file')} scanned, "
             f"{result.files_skipped} skipped"
         )
-    else:
-        summary.append(f" - {_plural(result.commits_scanned, 'commit')} scanned")
     console.print(summary, soft_wrap=True)

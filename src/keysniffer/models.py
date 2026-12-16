@@ -55,6 +55,7 @@ class ScanResult:
     baselined: list[Finding] = field(default_factory=list)
     # Set only when scanning Git history.
     commits_scanned: int | None = None
+    staged: bool = False
 
     def display_path(self, path: Path) -> str:
         if self.root.is_file():
