@@ -21,8 +21,43 @@ Options for `keysniffer scan [PATH]`:
 | `--history` | Scan every commit in the Git history instead of the files on disk. |
 | `--staged` | Scan only the changes staged for the next commit. |
 | `--ignore-file FILE` | Read paths to skip from `FILE` instead of `.keysnifferignore`. |
+| `--format json` | Print the report as JSON instead of text. |
+| `-o FILE`, `--output FILE` | Write the report to `FILE` in UTF-8 instead of the console. |
 | `--baseline FILE` | Read known findings from `FILE` instead of `.keysniffer-baseline.json`. |
 | `--no-ignore` | Report everything: ignore comments, ignore file and baseline are not applied. |
+
+## JSON output
+
+`--format json` prints a machine-readable report for scripts and CI. Secrets
+appear masked, as in the text report, plus a SHA-256 `fingerprint` to tell
+findings apart; the real value is never written.
+
+```json
+{
+  "tool": { "name": "keysniffer", "version": "0.1.0" },
+  "scan": { "mode": "files", "root": ".", "files_scanned": 8, "files_skipped": 0, "commits_scanned": null },
+  "summary": { "findings": 1, "by_severity": { "critical": 0, "high": 1, "medium": 0, "low": 0 }, "ignored": 0, "baselined": 0 },
+  "findings": [
+    {
+      "rule_id": "github-token",
+      "description": "GitHub personal access, OAuth or app token",
+      "severity": "high",
+      "path": "deploy.yml",
+      "line": 4,
+      "column": 15,
+      "secret": "ghp_********************************0000",
+      "fingerprint": "b4169d08...",
+      "commit": null
+    }
+  ]
+}
+```
+
+`commit` holds `sha`, `author`, `email` and `date` when scanning with
+`--history`. Counters that do not apply to the scan mode are `null`.
+
+On Windows PowerShell 5.1, `>` saves files as UTF-16. Use `-o report.json`
+instead to get UTF-8.
 
 ## Scanning Git history
 

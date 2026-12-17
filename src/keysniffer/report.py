@@ -5,9 +5,9 @@ from collections import Counter
 from rich.console import Console
 from rich.text import Text
 
-from keysniffer.models import ScanResult, Severity
+from keysniffer.models import Finding, ScanResult, Severity
 
-_SEVERITY_ORDER = {
+SEVERITY_ORDER = {
     Severity.CRITICAL: 0,
     Severity.HIGH: 1,
     Severity.MEDIUM: 2,
@@ -28,14 +28,18 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
+def sort_findings(findings: list[Finding]) -> list[Finding]:
+    return sorted(
+        findings,
+        key=lambda f: (SEVERITY_ORDER[f.severity], str(f.path), f.line, f.column),
+    )
+
+
 def print_report(result: ScanResult, console: Console | None = None) -> None:
     # Created per call so it follows output redirection.
     console = console or Console(highlight=False)
 
-    findings = sorted(
-        result.findings,
-        key=lambda f: (_SEVERITY_ORDER[f.severity], str(f.path), f.line, f.column),
-    )
+    findings = sort_findings(result.findings)
 
     for finding in findings:
         location = f"{result.display_path(finding.path)}:{finding.line}:{finding.column}"
@@ -72,7 +76,7 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
     counts = Counter(f.severity for f in findings)
     breakdown = [
         Text(f"{counts[severity]} {severity}", _SEVERITY_STYLE[severity])
-        for severity in _SEVERITY_ORDER
+        for severity in SEVERITY_ORDER
         if counts[severity]
     ]
     if breakdown:

@@ -5,6 +5,9 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import TextIO
+
+from rich.console import Console
 
 from keysniffer import __version__
 from keysniffer.baseline import BASELINE_FILE_NAME, Baseline, default_baseline_path
@@ -12,6 +15,7 @@ from keysniffer.git import GitError
 from keysniffer.ignore import IGNORE_FILE_NAME, PathIgnore
 from keysniffer.models import ScanResult
 from keysniffer.report import print_report
+from keysniffer.report_json import render_json
 from keysniffer.rules import RuleError, load_rules
 from keysniffer.scanner import decode_text, scan_history, scan_path, scan_staged
 
@@ -56,6 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_scan_options(scan, staged=True)
     scan.add_argument("--baseline", type=Path, metavar="FILE",
                       help=f"known findings to leave out (default: {BASELINE_FILE_NAME} in PATH)")
+    scan.add_argument("--format", choices=["text", "json"], default="text",
+                      help="report format (default: text)")
+    scan.add_argument("-o", "--output", type=Path, metavar="FILE",
+                      help="write the report to FILE, in UTF-8, instead of the console")
 
     baseline = commands.add_parser(
         "baseline", help="record the current findings as known, so scan leaves them out"
@@ -134,8 +142,25 @@ def run_scan(args: argparse.Namespace) -> int:
     result = scan(args)
     if baseline is not None:
         baseline.apply(result)
-    print_report(result)
+
+    if args.output is None:
+        write_report(result, args.format, sys.stdout)
+    else:
+        # Redirecting with > in Windows PowerShell 5.1 saves UTF-16, which
+        # most tools cannot read, so the file is written here instead.
+        try:
+            with args.output.open("w", encoding="utf-8", newline="\n") as file:
+                write_report(result, args.format, file)
+        except OSError as exc:
+            raise CliError(f"could not write report: {exc}") from None
     return EXIT_FINDINGS if result.findings else EXIT_CLEAN
+
+
+def write_report(result: ScanResult, report_format: str, file: TextIO) -> None:
+    if report_format == "json":
+        file.write(render_json(result))
+    else:
+        print_report(result, Console(file=file, highlight=False))
 
 
 def run_baseline(args: argparse.Namespace) -> int:

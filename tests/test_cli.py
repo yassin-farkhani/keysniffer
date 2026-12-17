@@ -217,3 +217,37 @@ def test_staged_and_history_cannot_be_combined(tmp_path):
     with pytest.raises(SystemExit):
         main(["scan", str(tmp_path), "--staged", "--history"])
 
+
+def test_json_format_prints_only_json(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    assert main(["scan", str(tmp_path), "--format", "json"]) == EXIT_FINDINGS
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["findings"] == 1
+    assert data["findings"][0]["path"] == "a.py"
+
+
+def test_report_is_written_to_a_utf8_file(tmp_path, capsys):
+    (tmp_path / "café.py").write_text(f"k = '{fakes.AWS_KEY}'\n", encoding="utf-8")
+    report = tmp_path.parent / f"{tmp_path.name}-report.json"
+
+    assert main(["scan", str(tmp_path), "--format", "json", "-o", str(report)]) == EXIT_FINDINGS
+    assert capsys.readouterr().out == ""
+    raw = report.read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf")
+    assert json.loads(raw.decode("utf-8"))["findings"][0]["path"] == "café.py"
+
+
+def test_text_report_can_be_written_to_a_file(tmp_path):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    report = tmp_path.parent / f"{tmp_path.name}-report.txt"
+    main(["scan", str(tmp_path), "-o", str(report)])
+    text = report.read_text("utf-8")
+    assert "aws-access-key-id" in text
+    assert "\x1b[" not in text
+
+
+def test_unwritable_report_is_an_error(tmp_path, capsys):
+    report = tmp_path / "missing-folder" / "report.json"
+    assert main(["scan", str(tmp_path), "-o", str(report)]) == EXIT_ERROR
+    assert "could not write report" in capsys.readouterr().err
+
