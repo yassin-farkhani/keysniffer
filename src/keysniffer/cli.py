@@ -16,6 +16,7 @@ from keysniffer.ignore import IGNORE_FILE_NAME, PathIgnore
 from keysniffer.models import ScanResult
 from keysniffer.report import print_report
 from keysniffer.report_json import render_json
+from keysniffer.report_sarif import render_sarif
 from keysniffer.rules import RuleError, load_rules
 from keysniffer.scanner import decode_text, scan_history, scan_path, scan_staged
 
@@ -60,7 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_scan_options(scan, staged=True)
     scan.add_argument("--baseline", type=Path, metavar="FILE",
                       help=f"known findings to leave out (default: {BASELINE_FILE_NAME} in PATH)")
-    scan.add_argument("--format", choices=["text", "json"], default="text",
+    scan.add_argument("--format", choices=["text", "json", "sarif"], default="text",
                       help="report format (default: text)")
     scan.add_argument("-o", "--output", type=Path, metavar="FILE",
                       help="write the report to FILE, in UTF-8, instead of the console")
@@ -159,6 +160,8 @@ def run_scan(args: argparse.Namespace) -> int:
 def write_report(result: ScanResult, report_format: str, file: TextIO) -> None:
     if report_format == "json":
         file.write(render_json(result))
+    elif report_format == "sarif":
+        file.write(render_sarif(result))
     else:
         print_report(result, Console(file=file, highlight=False))
 

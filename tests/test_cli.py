@@ -251,3 +251,10 @@ def test_unwritable_report_is_an_error(tmp_path, capsys):
     assert main(["scan", str(tmp_path), "-o", str(report)]) == EXIT_ERROR
     assert "could not write report" in capsys.readouterr().err
 
+
+def test_sarif_format(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    assert main(["scan", str(tmp_path), "--format", "sarif"]) == EXIT_FINDINGS
+    [run] = json.loads(capsys.readouterr().out)["runs"]
+    assert run["results"][0]["ruleId"] == "aws-access-key-id"
+

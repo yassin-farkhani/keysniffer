@@ -21,7 +21,7 @@ Options for `keysniffer scan [PATH]`:
 | `--history` | Scan every commit in the Git history instead of the files on disk. |
 | `--staged` | Scan only the changes staged for the next commit. |
 | `--ignore-file FILE` | Read paths to skip from `FILE` instead of `.keysnifferignore`. |
-| `--format json` | Print the report as JSON instead of text. |
+| `--format json\|sarif` | Print the report as JSON or SARIF instead of text. |
 | `-o FILE`, `--output FILE` | Write the report to `FILE` in UTF-8 instead of the console. |
 | `--baseline FILE` | Read known findings from `FILE` instead of `.keysniffer-baseline.json`. |
 | `--no-ignore` | Report everything: ignore comments, ignore file and baseline are not applied. |
@@ -58,6 +58,22 @@ findings apart; the real value is never written.
 
 On Windows PowerShell 5.1, `>` saves files as UTF-16. Use `-o report.json`
 instead to get UTF-8.
+
+## SARIF output
+
+`--format sarif` writes [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html),
+the format GitHub code scanning reads to show alerts in the **Security** tab.
+
+```bash
+keysniffer scan . --format sarif -o keysniffer.sarif
+```
+
+Each alert points at the file, line and columns of the secret, with the masked
+value in the message. Severities map to SARIF levels (`critical` and `high` to
+`error`, `medium` to `warning`, `low` to `note`) and to GitHub's
+`security-severity` score. Fingerprints ignore line numbers, so moving code
+around does not open new alerts for the same secret. With `--history`, each
+alert also names the commit that added the secret.
 
 ## Scanning Git history
 
