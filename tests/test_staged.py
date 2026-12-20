@@ -3,7 +3,7 @@ import pytest
 from keysniffer.git import GitError
 from keysniffer.ignore import PathIgnore
 from keysniffer.rules import load_rules
-from keysniffer.scanner import scan_staged
+from keysniffer.scanner import scan_path, scan_staged
 from tests import fakes
 from tests.gitrepo import Repo, requires_git
 
@@ -67,3 +67,13 @@ def test_folder_outside_a_repository_is_an_error(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     with pytest.raises(GitError, match="not a Git repository"):
         scan_staged(tmp_path, RULES)
+
+
+def test_bom_does_not_shift_columns_on_the_first_line(repo):
+    # Out-File -Encoding utf8 in PowerShell 5.1 starts files with a BOM.
+    repo.stage({"app.py": f"\ufeffKEY = '{fakes.AWS_KEY}'\n"})
+
+    [staged] = scan_staged(repo.path, RULES).findings
+    [on_disk] = scan_path(repo.path, RULES).findings
+    assert staged.column == on_disk.column == 8
+

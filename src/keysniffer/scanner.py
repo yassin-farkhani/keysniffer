@@ -155,6 +155,10 @@ def _scan_added_lines(
 ) -> Iterator[Finding]:
     path = root / diff_file.path
     for line_number, line in diff_file.added:
+        if line_number == 1:
+            # Diffs keep the UTF-8 BOM that decode_text drops from files on
+            # disk; without this, columns on the first line are off by one.
+            line = line.removeprefix("\ufeff")
         for finding in scan_text(line, path, rules, inline_ignores):
             yield replace(finding, line=line_number)
 

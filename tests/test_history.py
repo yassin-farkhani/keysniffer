@@ -91,3 +91,10 @@ def test_folder_outside_a_repository_is_an_error(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
     with pytest.raises(GitError, match="not a Git repository"):
         scan_history(tmp_path, RULES)
+
+
+def test_bom_does_not_shift_columns_in_history(repo):
+    repo.commit({"app.py": f"\ufeffKEY = '{fakes.AWS_KEY}'\nK2 = '{fakes.AWS_KEY}'\n"})
+    findings = scan_history(repo.path, RULES).findings
+    assert sorted((f.line, f.column) for f in findings) == [(1, 8), (2, 7)]
+
