@@ -1,8 +1,49 @@
 # Keysniffer
 
-Find leaked secrets (API keys, tokens, private keys) in your code before someone else does.
+![built with AI assistance](https://img.shields.io/badge/built%20with-AI%20assistance-b8de3f?labelColor=1c2a26)
 
-> **Status:** work in progress. This README will be expanded as the project grows.
+**English** | [Español](README.es.md)
+
+Keysniffer is a command-line tool that detects secrets committed to source
+code: API keys, access tokens, private keys and passwords. It scans the files
+in a directory, the full Git history of a repository, or only the changes
+staged for the next commit, so it can be used both to audit an existing
+project and to stop new leaks before they are committed.
+
+Detection combines two approaches. Rules for known formats (AWS, GitHub,
+GitLab, Stripe, Slack, npm, PyPI and others) identify a secret by its
+structure. A generic rule covers credentials without a recognisable format by
+looking for high-entropy values assigned to variables such as `password`,
+`secret`, `token` or `api_key`, and filters out placeholders and references
+to environment variables.
+
+Each finding comes with remediation guidance: how to revoke or rotate that
+type of secret, and what else to do depending on whether it is only in a file,
+staged, or already part of the Git history. Results are available as a text
+report, JSON or SARIF for GitHub code scanning. Secrets are always masked in
+the output and never stored in plain text.
+
+> **Status:** in development. This README will be completed before the first
+> release.
+
+## Detected secrets
+
+| Rule | Detects | Severity |
+|---|---|---|
+| `aws-access-key-id` | AWS access key IDs (`AKIA…`, `ASIA…`) | high |
+| `github-token` | GitHub personal access, OAuth and app tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`) | high |
+| `github-fine-grained-token` | GitHub fine-grained personal access tokens (`github_pat_`) | high |
+| `private-key` | Private keys in PEM format (RSA, EC, OpenSSH, PGP…) | critical |
+| `slack-token` | Slack bot, user and app tokens (`xox…`) | high |
+| `stripe-live-key` | Stripe live secret and restricted keys (`sk_live_`, `rk_live_`) | critical |
+| `google-api-key` | Google API keys (`AIza…`) | medium |
+| `gitlab-token` | GitLab personal access tokens (`glpat-`) | high |
+| `npm-token` | npm access tokens (`npm_`) | high |
+| `pypi-token` | PyPI upload tokens (`pypi-`) | high |
+| `generic-secret` | High-entropy values assigned to variables named like a credential | medium |
+
+Rules are defined in [`default_rules.toml`](src/keysniffer/default_rules.toml).
+Use `--rules FILE` to scan with your own rules file in the same format.
 
 ## Quick start
 
@@ -15,41 +56,97 @@ Exit codes: `0` no secrets found, `1` secrets found, `2` error.
 
 Options for `keysniffer scan [PATH]`:
 
-| Option | What it does |
+| Option | Description |
 |---|---|
 | `--rules FILE` | Use a custom TOML rules file instead of the built-in rules. |
 | `--history` | Scan every commit in the Git history instead of the files on disk. |
 | `--staged` | Scan only the changes staged for the next commit. |
 | `--ignore-file FILE` | Read paths to skip from `FILE` instead of `.keysnifferignore`. |
-| `--format json\|sarif` | Print the report as JSON or SARIF instead of text. |
-| `-o FILE`, `--output FILE` | Write the report to `FILE` in UTF-8 instead of the console. |
 | `--baseline FILE` | Read known findings from `FILE` instead of `.keysniffer-baseline.json`. |
 | `--no-ignore` | Report everything: ignore comments, ignore file and baseline are not applied. |
+| `--format json\|sarif` | Print the report as JSON or SARIF instead of text. |
+| `-o FILE`, `--output FILE` | Write the report to `FILE` in UTF-8 instead of the console. |
 
-## How to fix what it finds
+## Scanning Git history
 
-Finding a secret is half the job. After the findings, the report explains how
-to deal with each kind of secret, once per rule: where to revoke or rotate it
-(the IAM console for AWS keys, `npm token revoke` for npm tokens...) and what
-to check afterwards. Then come steps for how far the secret got, which depend
-on what was scanned:
+Removing a secret in a new commit does not remove it from the repository:
+earlier commits still contain it and can be read by anyone with a clone.
+`--history` scans the lines added by every commit reachable from `HEAD`, and
+each finding shows the commit, date and author that introduced it:
 
-- **Files** (`scan`): move the value out of the code and check whether it was
-  ever committed with `--history`.
-- **Staged changes** (`--staged`): it never reached a commit, so removing it
+```text
+[HIGH]      github-token  deploy.yml:4:15
+            GitHub personal access, OAuth or app token
+            ghp_********************************0000
+            commit 98a9e6a3 on 2026-12-15 by Jane Doe <jane@example.com>
+```
+
+A secret is reported once, in the commit that added it. Renaming the file or
+deleting the line later does not report it again. Scanning a subdirectory
+limits the history to that directory. Ignore comments, `.keysnifferignore`
+and the baseline apply in the same way as when scanning files.
+
+`--staged` scans what `git commit` would record at that moment: the lines
+added in the index, not the files on disk. A secret that was staged and then
+removed from the file without running `git add` again is still reported,
+because it would still be committed. The command exits with `1` when it finds
+a secret, so it can block a commit from a pre-commit hook.
+
+## Pre-commit hook
+
+To check every commit automatically, install the Git hook:
+
+```bash
+keysniffer install-hook
+```
+
+This writes a `pre-commit` hook that runs `keysniffer scan --staged` before
+each commit and rejects the commit if a secret is found. The hook calls the
+Python interpreter that installed it by its full path, so it also works from
+editors and terminals where the virtual environment is not active. It honours
+`core.hooksPath` and does not replace an existing hook installed by another
+tool unless `--force` is given. `keysniffer install-hook --uninstall` removes
+it, and `git commit --no-verify` skips the check for a single commit.
+
+Projects that use the [pre-commit](https://pre-commit.com) framework can add
+Keysniffer to `.pre-commit-config.yaml` instead:
+
+```yaml
+repos:
+  - repo: https://github.com/yassin-farkhani/keysniffer
+    rev: main
+    hooks:
+      - id: keysniffer
+```
+
+## Remediation guidance
+
+After the findings, the report lists the steps to resolve them, grouped by
+rule so each set of steps appears once. Rule-specific steps explain where to
+revoke or rotate the secret (for example, the IAM console for AWS keys or
+`npm token revoke` for npm tokens) and what to review afterwards. General
+steps follow, adapted to what was scanned:
+
+- **Files:** move the value to an environment variable or a secret manager,
+  and check with `--history` whether it was ever committed.
+- **Staged changes:** the secret has not been committed yet, so removing it
   and staging the file again is enough unless it was shared elsewhere.
-- **Git history** (`--history`): revoke it first, because rewriting history
-  does not undo the leak, then optionally purge it with `git filter-repo`.
+- **Git history:** revoke the secret first, since rewriting history does not
+  undo the exposure, and then optionally remove it from the history with
+  `git filter-repo`.
 
-The same steps are included in the JSON report (`remediation` on each finding
-and `next_steps`) and in the SARIF help that GitHub shows under each alert.
-Custom rules can add their own with a `remediation` list in the rules file.
+The same guidance is included in the JSON report (`remediation` on each
+finding and `next_steps`) and in the rule help that GitHub shows with each
+code scanning alert. Custom rules can define their own steps with a
+`remediation` list in the rules file.
 
-## JSON output
+## Output formats
 
-`--format json` prints a machine-readable report for scripts and CI. Secrets
-appear masked, as in the text report, plus a SHA-256 `fingerprint` to tell
-findings apart; the real value is never written.
+### JSON
+
+`--format json` produces a structured report for scripts and CI pipelines.
+Secrets are masked as in the text report, and each finding includes a SHA-256
+`fingerprint` to identify it without exposing the value.
 
 ```json
 {
@@ -74,80 +171,58 @@ findings apart; the real value is never written.
 }
 ```
 
-`commit` holds `sha`, `author`, `email` and `date` when scanning with
+`commit` contains `sha`, `author`, `email` and `date` when scanning with
 `--history`. Counters that do not apply to the scan mode are `null`.
 
-On Windows PowerShell 5.1, `>` saves files as UTF-16. Use `-o report.json`
-instead to get UTF-8.
+In Windows PowerShell 5.1, redirecting with `>` saves the file as UTF-16. Use
+`-o report.json` to write UTF-8 instead.
 
-## SARIF output
+### SARIF
 
-`--format sarif` writes [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html),
-the format GitHub code scanning reads to show alerts in the **Security** tab.
+`--format sarif` produces [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html),
+the format used by GitHub code scanning to display alerts in the **Security**
+tab.
 
 ```bash
 keysniffer scan . --format sarif -o keysniffer.sarif
 ```
 
-Each alert points at the file, line and columns of the secret, with the masked
-value in the message. Severities map to SARIF levels (`critical` and `high` to
-`error`, `medium` to `warning`, `low` to `note`) and to GitHub's
-`security-severity` score. Fingerprints ignore line numbers, so moving code
-around does not open new alerts for the same secret. With `--history`, each
-alert also names the commit that added the secret.
+Each alert points to the file, line and columns of the secret, with the
+masked value in the message. Severities map to SARIF levels (`critical` and
+`high` to `error`, `medium` to `warning`, `low` to `note`) and to GitHub's
+`security-severity` score. Fingerprints do not depend on line numbers, so
+moving code does not create new alerts for the same secret. With `--history`,
+each alert also identifies the commit that introduced the secret.
 
-## Scanning Git history
+## Managing false positives
 
-Deleting a secret in a new commit does not remove it from the repository:
-anyone who clones it can still read the old commits. `--history` scans the
-lines added by every commit reachable from `HEAD`, and each finding shows the
-commit, date and author that introduced it:
-
-```text
-[HIGH]      github-token  deploy.yml:4:15
-            GitHub personal access, OAuth or app token
-            ghp_********************************0000
-            commit 98a9e6a3 on 2026-12-15 by Jane Doe <jane@example.com>
-```
-
-A secret is reported once, in the commit that added it. Renaming the file or
-deleting the line later does not report it again. Scanning a subdirectory
-limits the history to that directory. Ignore comments, `.keysnifferignore`
-and the baseline work the same way as on files.
-
-`--staged` scans what `git commit` would record right now: the lines added in
-the index, not the files on disk. A secret that was staged and then removed
-from the file without running `git add` again is still reported, because it
-would still be committed. It exits with `1` when it finds something, so it can
-block a commit from a pre-commit hook.
-
-## Ignoring false positives
-
-**One line.** Add `keysniffer:ignore` anywhere on the line, usually in a comment.
-To silence only some rules, list their IDs:
+**Single lines.** Add `keysniffer:ignore` anywhere on the line, usually in a
+comment. To ignore only specific rules, list their IDs:
 
 ```python
 TEST_TOKEN = "..."  # keysniffer:ignore
 API_KEY = "..."     # keysniffer:ignore[generic-secret]
 ```
 
-**Whole files or folders.** Create a `.keysnifferignore` file in the directory
-you scan. It uses `.gitignore` syntax: `*`, `**`, `?`, `[abc]`, a trailing `/`
-for directories, a leading `/` to anchor at the root and `!` to re-include.
+**Files and directories.** Create a `.keysnifferignore` file in the scanned
+directory. It uses `.gitignore` syntax: `*`, `**`, `?`, `[abc]`, a trailing
+`/` for directories, a leading `/` to anchor a pattern to the root and `!` to
+re-include a path.
 
 ```gitignore
-# Fake credentials used by the tests, except one file
+# Test fixtures with fake credentials, except one file
 tests/fixtures/*
 !tests/fixtures/real-config.yml
 *.min.js
 ```
 
-As in Git, a file cannot be re-included if its parent directory is excluded:
-use `tests/fixtures/*` rather than `tests/fixtures/` when you need `!`.
+As in Git, a file cannot be re-included if its parent directory is excluded.
+Use `tests/fixtures/*` instead of `tests/fixtures/` when a `!` pattern is
+needed.
 
-**Findings you already know about.** When you adopt Keysniffer in an existing
-project, record the current findings in a baseline and fix them over time.
-`scan` then reports only new ones:
+**Known findings.** When adopting Keysniffer in an existing project, record
+the current findings in a baseline and resolve them over time. `scan` then
+reports only new findings:
 
 ```bash
 keysniffer baseline path/to/project   # writes .keysniffer-baseline.json
@@ -155,16 +230,16 @@ keysniffer scan path/to/project       # 0 findings, 5 in baseline
 ```
 
 The baseline stores the rule, the file and a SHA-256 hash of each secret,
-never the secret itself. A hash of a long random token cannot be reversed, but
-a short or common password can be guessed from it: rotate those instead of
-adding them to the baseline. Line numbers are only there for reference, so a
-known secret that moves to another line is still recognised.
-Run `keysniffer baseline` again to refresh it after fixing findings.
-`keysniffer baseline` accepts `--rules`, `--ignore-file`, `--no-ignore` and
+never the secret itself. The hash of a long random token cannot be reversed,
+but a short or common password could be guessed from it, so those should be
+rotated rather than added to the baseline. Line numbers are stored for
+reference only, and a known secret that moves to another line is still
+recognised. Run `keysniffer baseline` again to update it after resolving
+findings. The command accepts `--rules`, `--ignore-file`, `--no-ignore` and
 `--output FILE`.
 
-Ignored and baselined findings still appear as counts in the summary, so they
-are never hidden completely. Use `--no-ignore` to review all of them.
+Ignored and baselined findings are still counted in the summary, so they are
+never hidden entirely. Use `--no-ignore` to review all of them.
 
 ## Running the tests
 

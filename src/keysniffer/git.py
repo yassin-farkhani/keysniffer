@@ -49,6 +49,15 @@ def _check_repository(path: Path) -> bool:
     return _run(path, "rev-parse", "--verify", "--quiet", "HEAD").returncode == 0
 
 
+def hooks_dir(path: Path) -> Path:
+    # Honours core.hooksPath and linked worktrees, unlike a fixed .git/hooks.
+    _check_repository(path)
+    done = _run(path, "rev-parse", "--git-path", "hooks")
+    if done.returncode != 0:
+        raise GitError(done.stderr.decode("utf-8", errors="replace").strip())
+    return (path / done.stdout.decode("utf-8").strip()).resolve()
+
+
 def _parse_header(line: str) -> Commit:
     sha, author, email, date = line.split(_FIELD_SEPARATOR, 3)
     return Commit(sha, author, email, date)

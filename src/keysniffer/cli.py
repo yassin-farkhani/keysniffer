@@ -12,6 +12,7 @@ from rich.console import Console
 from keysniffer import __version__
 from keysniffer.baseline import BASELINE_FILE_NAME, Baseline, default_baseline_path
 from keysniffer.git import GitError
+from keysniffer.hook import HookError, install_hook, uninstall_hook
 from keysniffer.ignore import IGNORE_FILE_NAME, PathIgnore
 from keysniffer.models import ScanResult
 from keysniffer.report import print_report
@@ -72,6 +73,17 @@ def build_parser() -> argparse.ArgumentParser:
     _add_scan_options(baseline)
     baseline.add_argument("-o", "--output", type=Path, metavar="FILE",
                           help=f"file to write (default: {BASELINE_FILE_NAME} in PATH)")
+
+    hook = commands.add_parser(
+        "install-hook", help="install a Git pre-commit hook that runs scan --staged"
+    )
+    hook.add_argument("path", nargs="?", default=".", type=Path,
+                      help="any folder inside the repository (default: current directory)")
+    actions = hook.add_mutually_exclusive_group()
+    actions.add_argument("--force", action="store_true",
+                         help="replace an existing pre-commit hook not installed by keysniffer")
+    actions.add_argument("--uninstall", action="store_true",
+                         help="remove the hook installed by keysniffer")
     return parser
 
 
@@ -178,9 +190,23 @@ def run_baseline(args: argparse.Namespace) -> int:
     return EXIT_CLEAN
 
 
+def run_install_hook(args: argparse.Namespace) -> int:
+    try:
+        if args.uninstall:
+            print(f"Removed {uninstall_hook(args.path)}")
+            return EXIT_CLEAN
+        hook = install_hook(args.path, force=args.force)
+    except (GitError, HookError, OSError) as exc:
+        raise CliError(str(exc)) from None
+    print(f"Installed {hook}")
+    print("Commits that add secrets will be blocked. "
+          "Skip the check once with: git commit --no-verify")
+    return EXIT_CLEAN
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    commands = {"scan": run_scan, "baseline": run_baseline}
+    commands = {"scan": run_scan, "baseline": run_baseline, "install-hook": run_install_hook}
     try:
         return commands[args.command](args)
     except CliError as exc:

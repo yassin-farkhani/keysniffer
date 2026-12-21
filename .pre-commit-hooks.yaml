@@ -1,0 +1,7 @@
+- id: keysniffer
+  name: keysniffer
+  description: Block commits that add secrets such as API keys, tokens and private keys.
+  entry: keysniffer scan --staged
+  language: python
+  pass_filenames: false
+  stages: [pre-commit]

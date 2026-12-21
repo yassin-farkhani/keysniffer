@@ -1,0 +1,262 @@
+# Keysniffer
+
+![built with AI assistance](https://img.shields.io/badge/built%20with-AI%20assistance-b8de3f?labelColor=1c2a26)
+
+[English](README.md) | **Español**
+
+Keysniffer es una herramienta de línea de comandos que detecta secretos
+incluidos en el código fuente: claves de API, tokens de acceso, claves privadas
+y contraseñas. Analiza los archivos de un directorio, el historial completo de
+un repositorio Git o solo los cambios preparados para el siguiente commit, de
+modo que sirve tanto para auditar un proyecto existente como para impedir
+nuevas filtraciones antes de que se confirmen.
+
+La detección combina dos enfoques. Las reglas para formatos conocidos (AWS,
+GitHub, GitLab, Stripe, Slack, npm, PyPI y otros) identifican un secreto por su
+estructura. Una regla genérica cubre las credenciales sin un formato
+reconocible: busca valores de alta entropía asignados a variables como
+`password`, `secret`, `token` o `api_key`, y descarta marcadores de posición y
+referencias a variables de entorno.
+
+Cada hallazgo incluye una guía de remediación: cómo revocar o rotar ese tipo de
+secreto y qué más hacer según si está solo en un archivo, preparado para commit
+o ya forma parte del historial de Git. Los resultados se pueden obtener como
+informe de texto, en JSON o en SARIF para GitHub code scanning. Los secretos se
+muestran siempre enmascarados y nunca se guardan en claro.
+
+> **Estado:** en desarrollo. Este README se completará antes de la primera
+> versión.
+
+## Secretos detectados
+
+| Regla | Detecta | Gravedad |
+|---|---|---|
+| `aws-access-key-id` | IDs de claves de acceso de AWS (`AKIA…`, `ASIA…`) | high |
+| `github-token` | Tokens de acceso personal, OAuth y de aplicación de GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`) | high |
+| `github-fine-grained-token` | Tokens de acceso personal de granularidad fina de GitHub (`github_pat_`) | high |
+| `private-key` | Claves privadas en formato PEM (RSA, EC, OpenSSH, PGP…) | critical |
+| `slack-token` | Tokens de bot, usuario y aplicación de Slack (`xox…`) | high |
+| `stripe-live-key` | Claves secretas y restringidas de producción de Stripe (`sk_live_`, `rk_live_`) | critical |
+| `google-api-key` | Claves de API de Google (`AIza…`) | medium |
+| `gitlab-token` | Tokens de acceso personal de GitLab (`glpat-`) | high |
+| `npm-token` | Tokens de acceso de npm (`npm_`) | high |
+| `pypi-token` | Tokens de subida de PyPI (`pypi-`) | high |
+| `generic-secret` | Valores de alta entropía asignados a variables con nombre de credencial | medium |
+
+Las reglas están definidas en [`default_rules.toml`](src/keysniffer/default_rules.toml).
+Con `--rules FILE` se puede usar un archivo de reglas propio con el mismo
+formato.
+
+## Uso básico
+
+```bash
+pip install -e ".[dev]"
+keysniffer scan ruta/al/proyecto
+```
+
+Códigos de salida: `0` sin secretos, `1` con secretos, `2` error.
+
+Opciones de `keysniffer scan [PATH]`:
+
+| Opción | Descripción |
+|---|---|
+| `--rules FILE` | Usa un archivo de reglas TOML propio en lugar de las reglas incluidas. |
+| `--history` | Analiza todos los commits del historial de Git en lugar de los archivos del disco. |
+| `--staged` | Analiza solo los cambios preparados para el siguiente commit. |
+| `--ignore-file FILE` | Lee las rutas que se deben omitir de `FILE` en lugar de `.keysnifferignore`. |
+| `--baseline FILE` | Lee los hallazgos conocidos de `FILE` en lugar de `.keysniffer-baseline.json`. |
+| `--no-ignore` | Informa de todo: no se aplican comentarios de exclusión, archivo de exclusiones ni baseline. |
+| `--format json\|sarif` | Muestra el informe en JSON o SARIF en lugar de texto. |
+| `-o FILE`, `--output FILE` | Escribe el informe en `FILE` en UTF-8 en lugar de en la consola. |
+
+## Análisis del historial de Git
+
+Eliminar un secreto en un commit nuevo no lo elimina del repositorio: los
+commits anteriores lo siguen conteniendo y cualquiera que tenga un clon puede
+leerlos. `--history` analiza las líneas añadidas por cada commit alcanzable
+desde `HEAD`, y cada hallazgo indica el commit, la fecha y el autor que lo
+introdujo:
+
+```text
+[HIGH]      github-token  deploy.yml:4:15
+            GitHub personal access, OAuth or app token
+            ghp_********************************0000
+            commit 98a9e6a3 on 2026-12-15 by Jane Doe <jane@example.com>
+```
+
+Cada secreto se informa una sola vez, en el commit que lo añadió. Renombrar el
+archivo o borrar la línea después no lo vuelve a mostrar. Si se analiza un
+subdirectorio, el historial se limita a ese directorio. Los comentarios de
+exclusión, `.keysnifferignore` y la baseline se aplican igual que al analizar
+archivos.
+
+`--staged` analiza lo que `git commit` registraría en ese momento: las líneas
+añadidas en el índice, no los archivos del disco. Un secreto que se preparó y
+después se eliminó del archivo sin volver a ejecutar `git add` se sigue
+detectando, porque se incluiría en el commit. El comando termina con código
+`1` cuando encuentra un secreto, por lo que puede bloquear un commit desde un
+hook de pre-commit.
+
+## Hook de pre-commit
+
+Para comprobar cada commit automáticamente, instala el hook de Git:
+
+```bash
+keysniffer install-hook
+```
+
+Esto crea un hook `pre-commit` que ejecuta `keysniffer scan --staged` antes de
+cada commit y lo rechaza si encuentra un secreto. El hook llama por su ruta
+completa al intérprete de Python con el que se instaló, por lo que también
+funciona desde editores y terminales en los que el entorno virtual no está
+activo. Respeta `core.hooksPath` y no sustituye un hook existente instalado por
+otra herramienta salvo que se indique `--force`. `keysniffer install-hook
+--uninstall` lo elimina, y `git commit --no-verify` omite la comprobación en un
+commit concreto.
+
+Los proyectos que usan el framework [pre-commit](https://pre-commit.com) pueden
+añadir Keysniffer a `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/yassin-farkhani/keysniffer
+    rev: main
+    hooks:
+      - id: keysniffer
+```
+
+## Guía de remediación
+
+Después de los hallazgos, el informe muestra los pasos para resolverlos,
+agrupados por regla para que cada conjunto de pasos aparezca una sola vez. Los
+pasos de cada regla indican dónde revocar o rotar el secreto (por ejemplo, la
+consola de IAM para las claves de AWS o `npm token revoke` para los tokens de
+npm) y qué revisar después. A continuación se muestran pasos generales,
+adaptados a lo que se ha analizado:
+
+- **Archivos:** mover el valor a una variable de entorno o a un gestor de
+  secretos, y comprobar con `--history` si llegó a confirmarse en algún commit.
+- **Cambios preparados:** el secreto todavía no se ha confirmado, así que basta
+  con eliminarlo y volver a preparar el archivo, salvo que se haya compartido
+  por otra vía.
+- **Historial de Git:** revocar primero el secreto, ya que reescribir el
+  historial no deshace la exposición, y después, si se desea, eliminarlo del
+  historial con `git filter-repo`.
+
+La misma guía se incluye en el informe JSON (`remediation` en cada hallazgo y
+`next_steps`) y en la ayuda de cada regla que GitHub muestra con las alertas de
+code scanning. Las reglas propias pueden definir sus pasos con una lista
+`remediation` en el archivo de reglas.
+
+## Formatos de salida
+
+### JSON
+
+`--format json` genera un informe estructurado para scripts y pipelines de CI.
+Los secretos aparecen enmascarados como en el informe de texto, y cada hallazgo
+incluye un `fingerprint` SHA-256 que lo identifica sin exponer el valor.
+
+```json
+{
+  "tool": { "name": "keysniffer", "version": "0.1.0" },
+  "scan": { "mode": "files", "root": ".", "files_scanned": 8, "files_skipped": 0, "commits_scanned": null },
+  "summary": { "findings": 1, "by_severity": { "critical": 0, "high": 1, "medium": 0, "low": 0 }, "ignored": 0, "baselined": 0 },
+  "findings": [
+    {
+      "rule_id": "github-token",
+      "description": "GitHub personal access, OAuth or app token",
+      "severity": "high",
+      "path": "deploy.yml",
+      "line": 4,
+      "column": 15,
+      "secret": "ghp_********************************0000",
+      "fingerprint": "b4169d08...",
+      "commit": null,
+      "remediation": ["Delete the token at https://github.com/settings/tokens. ..."]
+    }
+  ],
+  "next_steps": ["Move the value out of the code: ..."]
+}
+```
+
+`commit` contiene `sha`, `author`, `email` y `date` al analizar con
+`--history`. Los contadores que no aplican al modo de análisis valen `null`.
+
+En Windows PowerShell 5.1, redirigir con `>` guarda el archivo en UTF-16. Usa
+`-o report.json` para escribirlo en UTF-8.
+
+### SARIF
+
+`--format sarif` genera [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html),
+el formato que usa GitHub code scanning para mostrar alertas en la pestaña
+**Security**.
+
+```bash
+keysniffer scan . --format sarif -o keysniffer.sarif
+```
+
+Cada alerta apunta al archivo, la línea y las columnas del secreto, con el
+valor enmascarado en el mensaje. Las gravedades se corresponden con los niveles
+de SARIF (`critical` y `high` con `error`, `medium` con `warning`, `low` con
+`note`) y con la puntuación `security-severity` de GitHub. Las huellas no
+dependen del número de línea, así que mover código no genera alertas nuevas
+para el mismo secreto. Con `--history`, cada alerta indica además el commit que
+introdujo el secreto.
+
+## Gestión de falsos positivos
+
+**Líneas concretas.** Añade `keysniffer:ignore` en cualquier parte de la línea,
+normalmente en un comentario. Para ignorar solo algunas reglas, indica sus IDs:
+
+```python
+TEST_TOKEN = "..."  # keysniffer:ignore
+API_KEY = "..."     # keysniffer:ignore[generic-secret]
+```
+
+**Archivos y directorios.** Crea un archivo `.keysnifferignore` en el
+directorio analizado. Usa la sintaxis de `.gitignore`: `*`, `**`, `?`, `[abc]`,
+una `/` final para directorios, una `/` inicial para anclar el patrón a la raíz
+y `!` para volver a incluir una ruta.
+
+```gitignore
+# Datos de prueba con credenciales falsas, salvo un archivo
+tests/fixtures/*
+!tests/fixtures/real-config.yml
+*.min.js
+```
+
+Como en Git, no se puede volver a incluir un archivo si su directorio padre
+está excluido. Usa `tests/fixtures/*` en lugar de `tests/fixtures/` cuando
+necesites un patrón con `!`.
+
+**Hallazgos conocidos.** Al incorporar Keysniffer a un proyecto existente, se
+pueden registrar los hallazgos actuales en una baseline e ir resolviéndolos
+con el tiempo. A partir de ahí, `scan` solo informa de hallazgos nuevos:
+
+```bash
+keysniffer baseline ruta/al/proyecto   # genera .keysniffer-baseline.json
+keysniffer scan ruta/al/proyecto       # 0 findings, 5 in baseline
+```
+
+La baseline guarda la regla, el archivo y un hash SHA-256 de cada secreto,
+nunca el secreto en sí. El hash de un token aleatorio largo no se puede
+revertir, pero una contraseña corta o común sí podría adivinarse a partir de
+él, así que esas conviene rotarlas en lugar de añadirlas a la baseline. Los
+números de línea se guardan solo como referencia, y un secreto conocido que
+cambia de línea se sigue reconociendo. Ejecuta `keysniffer baseline` de nuevo
+para actualizarla después de resolver hallazgos. El comando acepta `--rules`,
+`--ignore-file`, `--no-ignore` y `--output FILE`.
+
+Los hallazgos ignorados y los incluidos en la baseline se siguen contando en el
+resumen, de modo que nunca quedan ocultos del todo. Usa `--no-ignore` para
+revisarlos todos.
+
+## Ejecución de los tests
+
+```bash
+pytest
+```
+
+## Licencia
+
+MIT
