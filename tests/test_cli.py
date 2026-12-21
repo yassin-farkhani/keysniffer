@@ -258,3 +258,58 @@ def test_sarif_format(tmp_path, capsys):
     [run] = json.loads(capsys.readouterr().out)["runs"]
     assert run["results"][0]["ruleId"] == "aws-access-key-id"
 
+
+def test_report_explains_how_to_fix_each_rule_once(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(f"k1 = '{fakes.AWS_KEY}'\nk2 = '{fakes.AWS_KEY}'\n")
+    main(["scan", str(tmp_path)])
+    output = capsys.readouterr().out
+
+    assert "How to fix" in output
+    assert "aws-access-key-id (2 findings)" in output
+    assert output.count("CloudTrail") == 1
+    assert "Then, in the code" in output
+    assert output.rstrip().splitlines()[-1].startswith("2 findings (2 high)")
+
+
+def test_clean_report_has_no_remediation(tmp_path, capsys):
+    (tmp_path / "a.py").write_text("x = 1\n")
+    main(["scan", str(tmp_path)])
+    assert "How to fix" not in capsys.readouterr().out
+
+
+def test_custom_rule_without_remediation_still_gets_next_steps(tmp_path, capsys):
+    rules = tmp_path.parent / f"{tmp_path.name}-rules.toml"
+    rules.write_text(
+        '[[rules]]\nid = "internal-id"\ndescription = "Internal ID"\n'
+        'severity = "low"\nregex = "INT-[0-9]{6}"\n'
+    )
+    (tmp_path / "a.txt").write_text("ref INT-123456\n")
+    main(["scan", str(tmp_path), "--rules", str(rules)])
+    output = capsys.readouterr().out
+    assert "internal-id (1 finding)" not in output
+    assert "Then, in the code" in output
+
+
+def test_json_includes_remediation_and_next_steps(tmp_path, capsys):
+    (tmp_path / "a.py").write_text(f"k = '{fakes.AWS_KEY}'\n")
+    main(["scan", str(tmp_path), "--format", "json"])
+    data = json.loads(capsys.readouterr().out)
+    assert any("CloudTrail" in step for step in data["findings"][0]["remediation"])
+    assert any("--history" in step for step in data["next_steps"])
+
+
+def test_json_without_findings_has_no_next_steps(tmp_path, capsys):
+    main(["scan", str(tmp_path), "--format", "json"])
+    assert json.loads(capsys.readouterr().out)["next_steps"] == []
+
+
+@requires_git
+def test_sarif_rule_help_matches_the_scan_mode(tmp_path, capsys):
+    repo = Repo(tmp_path)
+    repo.commit({"a.py": f"k = '{fakes.AWS_KEY}'\n"})
+    main(["scan", str(tmp_path), "--history", "--format", "sarif"])
+    [rule] = json.loads(capsys.readouterr().out)["runs"][0]["tool"]["driver"]["rules"]
+    assert "**How to fix**" in rule["help"]["markdown"]
+    assert "CloudTrail" in rule["help"]["text"]
+    assert "**Then, in the Git history**" in rule["help"]["markdown"]
+

@@ -5,13 +5,8 @@ import json
 from keysniffer import __version__
 from keysniffer.baseline import secret_hash
 from keysniffer.models import Finding, ScanResult
+from keysniffer.remediation import next_steps
 from keysniffer.report import SEVERITY_ORDER, sort_findings
-
-
-def _mode(result: ScanResult) -> str:
-    if result.commits_scanned is not None:
-        return "history"
-    return "staged" if result.staged else "files"
 
 
 def _finding(finding: Finding, result: ScanResult) -> dict:
@@ -33,6 +28,7 @@ def _finding(finding: Finding, result: ScanResult) -> dict:
             "email": commit.email,
             "date": commit.date,
         },
+        "remediation": list(finding.remediation),
     }
 
 
@@ -42,7 +38,7 @@ def render_json(result: ScanResult) -> str:
     for finding in findings:
         by_severity[str(finding.severity)] += 1
 
-    mode = _mode(result)
+    mode = result.mode
     # Counters that do not apply to the mode are null rather than 0.
     document = {
         "tool": {"name": "keysniffer", "version": __version__},
@@ -60,5 +56,7 @@ def render_json(result: ScanResult) -> str:
             "baselined": len(result.baselined),
         },
         "findings": [_finding(finding, result) for finding in findings],
+        # Steps that depend on the scan mode rather than on the rule.
+        "next_steps": list(next_steps(result)) if findings else [],
     }
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"

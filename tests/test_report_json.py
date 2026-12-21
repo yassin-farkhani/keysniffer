@@ -35,6 +35,7 @@ def test_finding_fields_never_include_the_secret():
         "secret": finding().masked,
         "fingerprint": secret_hash(fakes.AWS_KEY),
         "commit": None,
+        "remediation": [],
     }
 
 

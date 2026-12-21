@@ -7,6 +7,7 @@ from urllib.parse import quote
 from keysniffer import __version__
 from keysniffer.baseline import secret_hash
 from keysniffer.models import Finding, ScanResult, Severity
+from keysniffer.remediation import next_steps, next_steps_title
 from keysniffer.report import sort_findings
 
 SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -29,11 +30,28 @@ _SECURITY_SEVERITY = {
 }
 
 
-def _rule(finding: Finding) -> dict:
+def _help(finding: Finding, result: ScanResult) -> dict:
+    # GitHub shows this under each alert, so it carries the same steps as
+    # the "How to fix" part of the text report.
+    sections = []
+    if finding.remediation:
+        sections.append(("How to fix", finding.remediation))
+    sections.append((next_steps_title(result), next_steps(result)))
+
+    text, markdown = [], []
+    for title, steps in sections:
+        numbered = [f"{number}. {step}" for number, step in enumerate(steps, start=1)]
+        text += [f"{title}:", *numbered, ""]
+        markdown += [f"**{title}**", "", *numbered, ""]
+    return {"text": "\n".join(text).strip(), "markdown": "\n".join(markdown).strip()}
+
+
+def _rule(finding: Finding, result: ScanResult) -> dict:
     return {
         "id": finding.rule_id,
         "name": finding.rule_id,
         "shortDescription": {"text": finding.description},
+        "help": _help(finding, result),
         "defaultConfiguration": {"level": _LEVEL[finding.severity]},
         "properties": {
             "security-severity": _SECURITY_SEVERITY[finding.severity],
@@ -96,7 +114,7 @@ def render_sarif(result: ScanResult) -> str:
     for finding in findings:
         if finding.rule_id not in rule_index:
             rule_index[finding.rule_id] = len(rules)
-            rules.append(_rule(finding))
+            rules.append(_rule(finding, result))
 
     document = {
         "$schema": SCHEMA,

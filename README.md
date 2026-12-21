@@ -26,6 +26,25 @@ Options for `keysniffer scan [PATH]`:
 | `--baseline FILE` | Read known findings from `FILE` instead of `.keysniffer-baseline.json`. |
 | `--no-ignore` | Report everything: ignore comments, ignore file and baseline are not applied. |
 
+## How to fix what it finds
+
+Finding a secret is half the job. After the findings, the report explains how
+to deal with each kind of secret, once per rule: where to revoke or rotate it
+(the IAM console for AWS keys, `npm token revoke` for npm tokens...) and what
+to check afterwards. Then come steps for how far the secret got, which depend
+on what was scanned:
+
+- **Files** (`scan`): move the value out of the code and check whether it was
+  ever committed with `--history`.
+- **Staged changes** (`--staged`): it never reached a commit, so removing it
+  and staging the file again is enough unless it was shared elsewhere.
+- **Git history** (`--history`): revoke it first, because rewriting history
+  does not undo the leak, then optionally purge it with `git filter-repo`.
+
+The same steps are included in the JSON report (`remediation` on each finding
+and `next_steps`) and in the SARIF help that GitHub shows under each alert.
+Custom rules can add their own with a `remediation` list in the rules file.
+
 ## JSON output
 
 `--format json` prints a machine-readable report for scripts and CI. Secrets
@@ -47,9 +66,11 @@ findings apart; the real value is never written.
       "column": 15,
       "secret": "ghp_********************************0000",
       "fingerprint": "b4169d08...",
-      "commit": null
+      "commit": null,
+      "remediation": ["Delete the token at https://github.com/settings/tokens. ..."]
     }
-  ]
+  ],
+  "next_steps": ["Move the value out of the code: ..."]
 }
 ```
 

@@ -39,6 +39,7 @@ class Finding:
     secret: str
     ignored: bool = False
     commit: Commit | None = None
+    remediation: tuple[str, ...] = ()
 
     @property
     def masked(self) -> str:
@@ -56,6 +57,12 @@ class ScanResult:
     # Set only when scanning Git history.
     commits_scanned: int | None = None
     staged: bool = False
+
+    @property
+    def mode(self) -> str:
+        if self.commits_scanned is not None:
+            return "history"
+        return "staged" if self.staged else "files"
 
     def display_path(self, path: Path) -> str:
         if self.root.is_file():

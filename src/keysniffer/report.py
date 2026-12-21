@@ -6,6 +6,7 @@ from rich.console import Console
 from rich.text import Text
 
 from keysniffer.models import Finding, ScanResult, Severity
+from keysniffer.remediation import next_steps, next_steps_title, steps_by_rule
 
 SEVERITY_ORDER = {
     Severity.CRITICAL: 0,
@@ -33,6 +34,25 @@ def sort_findings(findings: list[Finding]) -> list[Finding]:
         findings,
         key=lambda f: (SEVERITY_ORDER[f.severity], str(f.path), f.line, f.column),
     )
+
+
+def _print_steps(console: Console, steps: tuple[str, ...]) -> None:
+    for number, step in enumerate(steps, start=1):
+        console.print(Text(f"  {number}. {step}"), soft_wrap=True)
+
+
+def _print_remediation(console: Console, result: ScanResult, findings: list[Finding]) -> None:
+    console.print(Text("How to fix", style="bold underline"))
+    console.print()
+    for rule_id, (count, steps) in steps_by_rule(findings).items():
+        if not steps:
+            continue
+        console.print(Text.assemble((rule_id, "bold"), (f" ({_plural(count, 'finding')})", "dim")))
+        _print_steps(console, steps)
+        console.print()
+    console.print(Text(next_steps_title(result), style="bold"))
+    _print_steps(console, next_steps(result))
+    console.print()
 
 
 def print_report(result: ScanResult, console: Console | None = None) -> None:
@@ -68,6 +88,9 @@ def print_report(result: ScanResult, console: Console | None = None) -> None:
                 soft_wrap=True,
             )
         console.print()
+
+    if findings:
+        _print_remediation(console, result, findings)
 
     summary = Text.assemble((
         _plural(len(findings), "finding"),

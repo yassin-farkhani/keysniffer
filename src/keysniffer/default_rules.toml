@@ -13,6 +13,8 @@
 #                secret needs to be reported. Filters out words and dummy values.
 #   allowlist    optional regexes; a secret that matches any of them is not
 #                reported. Used to skip placeholders and other known non-secrets.
+#   remediation  optional steps to revoke or rotate this kind of secret, shown
+#                once per rule in the report.
 #
 # When two rules match the same text, only the first one is reported,
 # so generic rules go last.
@@ -24,6 +26,11 @@ severity = "high"
 regex = '''\b((?:AKIA|ASIA)[A-Z2-7]{16})\b'''
 secret_group = 1
 keywords = ["akia", "asia"]
+remediation = [
+    "In the IAM console (https://console.aws.amazon.com/iam/), open the user that owns the key, go to Security credentials and deactivate the key.",
+    "Create a new key for the services that need it, then delete the old one.",
+    "Check CloudTrail for calls made with the old key since it leaked.",
+]
 
 [[rules]]
 id = "github-token"
@@ -32,6 +39,10 @@ severity = "high"
 regex = '''\b(gh[pousr]_[A-Za-z0-9]{36})\b'''
 secret_group = 1
 keywords = ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"]
+remediation = [
+    "Delete the token at https://github.com/settings/tokens. For an OAuth or GitHub App token, revoke it from the app's settings instead.",
+    "Review recent activity in your security log at https://github.com/settings/security-log.",
+]
 
 [[rules]]
 id = "github-fine-grained-token"
@@ -40,6 +51,10 @@ severity = "high"
 regex = '''\b(github_pat_[A-Za-z0-9_]{82})\b'''
 secret_group = 1
 keywords = ["github_pat_"]
+remediation = [
+    "Delete the token at https://github.com/settings/personal-access-tokens.",
+    "Review recent activity in your security log at https://github.com/settings/security-log.",
+]
 
 [[rules]]
 id = "private-key"
@@ -48,6 +63,10 @@ severity = "critical"
 regex = '''-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----'''
 secret_group = 0
 keywords = ["private key"]
+remediation = [
+    "Generate a new key pair and replace the old public key everywhere it is trusted: servers' authorized_keys, deploy keys, Git hosting accounts.",
+    "If the key belongs to a TLS certificate, ask the certificate authority to revoke it and issue a new one.",
+]
 
 [[rules]]
 id = "slack-token"
@@ -56,6 +75,10 @@ severity = "high"
 regex = '''\b(xox[baprs]-[0-9A-Za-z-]{10,72})\b'''
 secret_group = 1
 keywords = ["xox"]
+remediation = [
+    "Regenerate the token from your app's page at https://api.slack.com/apps, or reinstall the app to issue new tokens.",
+    "Review the workspace's access logs for activity with the old token.",
+]
 
 [[rules]]
 id = "stripe-live-key"
@@ -64,6 +87,10 @@ severity = "critical"
 regex = '''\b((?:sk|rk)_live_[0-9A-Za-z]{24,99})\b'''
 secret_group = 1
 keywords = ["sk_live_", "rk_live_"]
+remediation = [
+    "Roll the key at https://dashboard.stripe.com/apikeys. Stripe lets you choose when the old one stops working, so you can deploy the new one first.",
+    "Review recent API requests at https://dashboard.stripe.com/logs.",
+]
 
 [[rules]]
 id = "google-api-key"
@@ -72,6 +99,10 @@ severity = "medium"
 regex = '''\b(AIza[0-9A-Za-z_\-]{35})'''
 secret_group = 1
 keywords = ["aiza"]
+remediation = [
+    "Regenerate or delete the key at https://console.cloud.google.com/apis/credentials.",
+    "Restrict the new key to the APIs and the websites, apps or IP addresses that use it.",
+]
 
 [[rules]]
 id = "gitlab-token"
@@ -80,6 +111,10 @@ severity = "high"
 regex = '''\b(glpat-[0-9A-Za-z_-]{20,})(?![0-9A-Za-z_-])'''
 secret_group = 1
 keywords = ["glpat-"]
+remediation = [
+    "Revoke the token at https://gitlab.com/-/user_settings/personal_access_tokens, or the same page on your own GitLab instance.",
+    "Create a new token with only the scopes it needs and an expiry date.",
+]
 
 [[rules]]
 id = "npm-token"
@@ -88,6 +123,10 @@ severity = "high"
 regex = '''\b(npm_[A-Za-z0-9]{36})\b'''
 secret_group = 1
 keywords = ["npm_"]
+remediation = [
+    "Find the token with `npm token list` and revoke it with `npm token revoke <id>`.",
+    "Check your packages' recent versions for anything you did not publish.",
+]
 
 [[rules]]
 id = "pypi-token"
@@ -96,6 +135,10 @@ severity = "high"
 regex = '''\b(pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{50,})(?![A-Za-z0-9_-])'''
 secret_group = 1
 keywords = ["pypi-ageichlwas5vcmc"]
+remediation = [
+    "Remove the token in the API tokens section of https://pypi.org/manage/account/. If it was pushed to a public GitHub repository, PyPI may have revoked it already, but check.",
+    "Use a token scoped to a single project, or trusted publishing from CI, for the replacement.",
+]
 
 # Any value assigned to a variable whose name suggests a secret
 # (db_password = ..., "apiKey": ..., TOKEN=...), quoted or not.
@@ -115,4 +158,8 @@ allowlist = [
     '''(.)\1{3,}''',                          # padding such as xxxx or 0000
     '''^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$''',  # attribute access: self.secret_v2
     '''(?i)example|sample|placeholder|dummy|changeme|change_me|your''',
+]
+remediation = [
+    "Rotate the credential where it was issued: the service, database or admin panel it belongs to.",
+    "If the value is not a secret, mark the line with keysniffer:ignore[generic-secret].",
 ]

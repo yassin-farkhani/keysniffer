@@ -33,6 +33,8 @@ def test_custom_rule_is_parsed():
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nentropy = -1', "entropy"),
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nallowlist = "b"', "list"),
     ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nallowlist = ["("]', "allowlist"),
+    ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nremediation = "b"', "remediation"),
+    ('id = "x"\ndescription = "x"\nseverity = "low"\nregex = "a"\nremediation = [1]', "remediation"),
 ])
 def test_invalid_rules_are_rejected(body, message):
     with pytest.raises(RuleError, match=message):

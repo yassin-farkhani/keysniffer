@@ -54,6 +54,7 @@ def scan_text(
                     column=start + 1,
                     secret=secret,
                     ignored=is_ignored_inline(ignored_rules, rule.id),
+                    remediation=rule.remediation,
                 )
 
 

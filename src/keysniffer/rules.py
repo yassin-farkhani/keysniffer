@@ -24,6 +24,7 @@ class Rule:
     keywords: tuple[str, ...] = ()
     entropy: float = 0.0
     allowlist: tuple[re.Pattern[str], ...] = ()
+    remediation: tuple[str, ...] = ()
 
     def may_match(self, lowered_line: str) -> bool:
         # Cheap filter so the regex only runs on lines that could match.
@@ -73,6 +74,10 @@ def _parse_rule(raw: dict, index: int) -> Rule:
     except re.error as exc:
         raise RuleError(f"rule '{rule_id}': invalid allowlist regex ({exc})") from None
 
+    remediation = raw.get("remediation", [])
+    if not isinstance(remediation, list) or not all(isinstance(s, str) for s in remediation):
+        raise RuleError(f"rule '{rule_id}': remediation must be a list of strings")
+
     return Rule(
         id=rule_id,
         description=raw["description"],
@@ -82,6 +87,7 @@ def _parse_rule(raw: dict, index: int) -> Rule:
         keywords=tuple(k.lower() for k in raw.get("keywords", [])),
         entropy=entropy,
         allowlist=allowlist,
+        remediation=tuple(remediation),
     )
 
 
