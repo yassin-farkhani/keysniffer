@@ -247,6 +247,10 @@ never hidden entirely. Use `--no-ignore` to review all of them.
 pytest
 ```
 
+GitHub Actions runs the test suite on every push and pull request, on Linux
+and Windows, with Python 3.11 (the oldest supported version) and the latest
+Python release.
+
 ## License
 
 MIT

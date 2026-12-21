@@ -257,6 +257,10 @@ revisarlos todos.
 pytest
 ```
 
+GitHub Actions ejecuta los tests en cada push y pull request, en Linux y
+Windows, con Python 3.11 (la versión mínima compatible) y la última versión
+publicada de Python.
+
 ## Licencia
 
 MIT
