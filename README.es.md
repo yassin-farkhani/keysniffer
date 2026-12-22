@@ -125,6 +125,51 @@ repos:
       - id: keysniffer
 ```
 
+## GitHub Actions
+
+Keysniffer puede ejecutarse en CI y publicar sus resultados como alertas de
+code scanning en la pestaña **Security** del repositorio. Este workflow analiza
+el historial completo de Git en cada push y pull request:
+
+```yaml
+name: Secret scan
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - run: python -m pip install git+https://github.com/yassin-farkhani/keysniffer
+      - run: keysniffer scan . --history --format sarif -o keysniffer.sarif
+      - if: always() && hashFiles('keysniffer.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: keysniffer.sarif
+          category: keysniffer
+```
+
+`fetch-depth: 0` descarga el historial completo; sin él, `--history` solo ve el
+último commit. El trabajo falla cuando encuentra secretos, y el paso de subida
+se ejecuta igualmente (`always()`) para que las alertas se publiquen. La subida
+necesita el permiso `security-events: write`, que GitHub no concede a los pull
+requests que vienen de forks. Este repositorio ejecuta el mismo workflow sobre
+sí mismo, en [`.github/workflows/secret-scan.yml`](.github/workflows/secret-scan.yml).
+
 ## Guía de remediación
 
 Después de los hallazgos, el informe muestra los pasos para resolverlos,
@@ -259,7 +304,8 @@ pytest
 
 GitHub Actions ejecuta los tests en cada push y pull request, en Linux y
 Windows, con Python 3.11 (la versión mínima compatible) y la última versión
-publicada de Python.
+publicada de Python. Un segundo workflow analiza el historial del propio
+repositorio con Keysniffer y sube los resultados a code scanning.
 
 ## Licencia
 
