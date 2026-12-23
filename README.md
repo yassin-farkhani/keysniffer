@@ -23,9 +23,6 @@ staged, or already part of the Git history. Results are available as a text
 report, JSON or SARIF for GitHub code scanning. Secrets are always masked in
 the output and never stored in plain text.
 
-> **Status:** in development. This README will be completed before the first
-> release.
-
 ## Detected secrets
 
 | Rule | Detects | Severity |

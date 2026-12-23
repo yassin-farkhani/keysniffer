@@ -24,9 +24,6 @@ o ya forma parte del historial de Git. Los resultados se pueden obtener como
 informe de texto, en JSON o en SARIF para GitHub code scanning. Los secretos se
 muestran siempre enmascarados y nunca se guardan en claro.
 
-> **Estado:** en desarrollo. Este README se completará antes de la primera
-> versión.
-
 ## Secretos detectados
 
 | Regla | Detecta | Gravedad |
