@@ -40,6 +40,7 @@ the output and never stored in plain text.
 | `gitlab-token` | GitLab personal access tokens (`glpat-`) | high |
 | `npm-token` | npm access tokens (`npm_`) | high |
 | `pypi-token` | PyPI upload tokens (`pypi-`) | high |
+| `jwt` | JSON Web Tokens (`eyJ…`) | medium |
 | `generic-secret` | High-entropy values assigned to variables named like a credential | medium |
 
 Rules are defined in [`default_rules.toml`](src/keysniffer/default_rules.toml).
@@ -74,8 +75,8 @@ trigger every built-in rule. It must be run from a clone of this repository:
 
 ```bash
 python demo/make_demo.py ../keysniffer-demo
-keysniffer scan ../keysniffer-demo             # 7 findings, 1 ignored
-keysniffer scan ../keysniffer-demo --history   # 10 findings, 1 ignored
+keysniffer scan ../keysniffer-demo             # 8 findings, 1 ignored
+keysniffer scan ../keysniffer-demo --history   # 11 findings, 1 ignored
 keysniffer scan ../keysniffer-demo --staged    # 1 finding
 ```
 

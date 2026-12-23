@@ -191,3 +191,29 @@ def test_negated_pattern_re_includes_a_file(tmp_path):
 
     assert [f.path.name for f in result.findings] == ["real.env"]
 
+
+@pytest.mark.parametrize("template", [
+    'const tmdb = "{}"',
+    'curl -H "Authorization: Bearer {}"',
+    "https://example.com/callback?id_token={}&state=1",
+    "ACCESS_TOKEN={}",
+])
+def test_jwt_is_found_whatever_the_variable_is_called(template):
+    [finding] = scan_text(template.format(fakes.JWT), Path("x"), RULES)
+    assert finding.rule_id == "jwt"
+    assert finding.secret == fakes.JWT
+
+
+@pytest.mark.parametrize("text", [
+    fakes.JWT.rsplit(".", 1)[0],
+    fakes.JWT.split(".")[0],
+    "eyJ.eyJ.signature",
+])
+def test_incomplete_jwt_is_ignored(text):
+    assert rule_ids(f'value = "{text}"') == []
+
+
+def test_generic_rule_detects_tokens_with_dots():
+    # Same shape as attribute access, but the parts are too long for names.
+    token = ".".join([fakes.RANDOM_VALUE + "abcdef", "a1B2c3", fakes.RANDOM_VALUE + "ghijkl"])
+    assert rule_ids(f'BOT_TOKEN = "{token}"') == ["generic-secret"]

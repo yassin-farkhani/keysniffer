@@ -6,6 +6,7 @@ Usage: python demo/make_demo.py FOLDER
 from __future__ import annotations
 
 import argparse
+import base64
 import os
 import subprocess
 import sys
@@ -23,6 +24,11 @@ NPM_TOKEN = "npm" + "_" + FAKE + "0" * 22
 PYPI_TOKEN = "pypi" + "-AgEIcHlwaS5vcmc" + FAKE + "0" * 40
 SLACK_TOKEN = "xox" + "b-" + "0" * 12 + "-" + FAKE
 STRIPE_KEY = "sk" + "_live_" + FAKE + "0" * 10
+JWT = ".".join([
+    base64.urlsafe_b64encode(b'{"alg":"HS256","typ":"JWT"}').decode().rstrip("="),
+    base64.urlsafe_b64encode(b'{"iss":"keysniffer-demo"}').decode().rstrip("="),
+    FAKE * 3,
+])
 DB_PASSWORD = "vR8" + "tLq2" + "Zx9" + "KmW4"
 FIXTURE_TOKEN = "h7N" + "pQ3s" + "Yd6" + "BfJ1"
 PRIVATE_KEY = (
@@ -59,6 +65,7 @@ COMMITS = [
         "app/settings.py": SETTINGS,
         "config/payments.env": f"STRIPE_API_KEY={STRIPE_KEY}\n",
         "web/maps.js": f'const mapsKey = "{GOOGLE_KEY}";\n',
+        "web/search.js": f'const headers = {{ Authorization: "Bearer {JWT}" }};\n',
     }),
     (BOB, "2026-03-05T16:05:00+01:00", "Add deployment scripts", {
         "deploy/id_ed25519": PRIVATE_KEY,

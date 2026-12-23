@@ -41,6 +41,7 @@ muestran siempre enmascarados y nunca se guardan en claro.
 | `gitlab-token` | Tokens de acceso personal de GitLab (`glpat-`) | high |
 | `npm-token` | Tokens de acceso de npm (`npm_`) | high |
 | `pypi-token` | Tokens de subida de PyPI (`pypi-`) | high |
+| `jwt` | JSON Web Tokens (`eyJ…`) | medium |
 | `generic-secret` | Valores de alta entropía asignados a variables con nombre de credencial | medium |
 
 Las reglas están definidas en [`default_rules.toml`](src/keysniffer/default_rules.toml).
@@ -77,8 +78,8 @@ repositorio:
 
 ```bash
 python demo/make_demo.py ../keysniffer-demo
-keysniffer scan ../keysniffer-demo             # 7 findings, 1 ignored
-keysniffer scan ../keysniffer-demo --history   # 10 findings, 1 ignored
+keysniffer scan ../keysniffer-demo             # 8 findings, 1 ignored
+keysniffer scan ../keysniffer-demo --history   # 11 findings, 1 ignored
 keysniffer scan ../keysniffer-demo --staged    # 1 finding
 ```
 

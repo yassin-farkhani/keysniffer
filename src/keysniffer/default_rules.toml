@@ -140,6 +140,22 @@ remediation = [
     "Use a token scoped to a single project, or trusted publishing from CI, for the replacement.",
 ]
 
+# JSON Web Tokens: header.payload.signature, where the first two parts are
+# base64url JSON objects and therefore start with eyJ. Medium because many are
+# short-lived or public, which the format alone does not tell.
+[[rules]]
+id = "jwt"
+description = "JSON Web Token (JWT)"
+severity = "medium"
+regex = '''(?<![A-Za-z0-9_-])(eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,})(?![A-Za-z0-9_-])'''
+secret_group = 1
+keywords = ["eyj"]
+remediation = [
+    "Decode the payload locally, not in an online decoder, to see who issued the token (iss) and whether it has expired (exp).",
+    "If it is still valid, revoke or regenerate it in the service that issued it. If your own application signed it, revoke the session or rotate the signing key.",
+    "If the token is meant to be public, mark the line with keysniffer:ignore[jwt].",
+]
+
 # Any value assigned to a variable whose name suggests a secret
 # (db_password = ..., "apiKey": ..., TOKEN=...), quoted or not.
 # The value cannot contain $ { } < > ( ) [ ] or spaces, which leaves out
@@ -156,7 +172,9 @@ allowlist = [
     '''^\D*$''',                              # no digits: words, env var names, code
     '''^\d*$''',                              # only digits: IDs, timestamps
     '''(.)\1{3,}''',                          # padding such as xxxx or 0000
-    '''^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$''',  # attribute access: self.secret_v2
+    # Attribute access: self.secret_v2. Longer parts are more likely a token
+    # with dots than a name, so they are still reported.
+    '''^[A-Za-z_]\w{0,20}(?:\.[A-Za-z_]\w{0,20})+$''',
     '''(?i)example|sample|placeholder|dummy|changeme|change_me|your''',
 ]
 remediation = [
