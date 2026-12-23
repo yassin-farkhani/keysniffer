@@ -69,6 +69,26 @@ Opciones de `keysniffer scan [PATH]`:
 | `--format json\|sarif` | Muestra el informe en JSON o SARIF en lugar de texto. |
 | `-o FILE`, `--output FILE` | Escribe el informe en `FILE` en UTF-8 en lugar de en la consola. |
 
+## Demo
+
+`demo/make_demo.py` crea un pequeño repositorio Git con secretos falsos que
+activan todas las reglas incluidas. Hay que ejecutarlo desde un clon de este
+repositorio:
+
+```bash
+python demo/make_demo.py ../keysniffer-demo
+keysniffer scan ../keysniffer-demo             # 7 findings, 1 ignored
+keysniffer scan ../keysniffer-demo --history   # 10 findings, 1 ignored
+keysniffer scan ../keysniffer-demo --staged    # 1 finding
+```
+
+Cuatro de los secretos se eliminaron en el último commit, por lo que solo
+aparecen con `--history`. Otro está preparado para commit, pero sin confirmar.
+El repositorio contiene también marcadores de posición y tokens de prueba que
+no se notifican, y `--no-ignore` muestra los que están silenciados por un
+comentario o por `.keysnifferignore`. Los secretos se construyen al ejecutar el
+script, de modo que este repositorio no almacena ningún token completo.
+
 ## Análisis del historial de Git
 
 Eliminar un secreto en un commit nuevo no lo elimina del repositorio: los

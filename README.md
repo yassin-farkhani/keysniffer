@@ -67,6 +67,25 @@ Options for `keysniffer scan [PATH]`:
 | `--format json\|sarif` | Print the report as JSON or SARIF instead of text. |
 | `-o FILE`, `--output FILE` | Write the report to `FILE` in UTF-8 instead of the console. |
 
+## Demo
+
+`demo/make_demo.py` creates a small Git repository with fake secrets that
+trigger every built-in rule. It must be run from a clone of this repository:
+
+```bash
+python demo/make_demo.py ../keysniffer-demo
+keysniffer scan ../keysniffer-demo             # 7 findings, 1 ignored
+keysniffer scan ../keysniffer-demo --history   # 10 findings, 1 ignored
+keysniffer scan ../keysniffer-demo --staged    # 1 finding
+```
+
+Four of the secrets were deleted in the last commit, so they only appear with
+`--history`. One more is staged but not committed. The repository also
+contains placeholders and test tokens that are not reported, and
+`--no-ignore` shows the ones silenced by an ignore comment or by
+`.keysnifferignore`. The secrets are built when the script runs, so no
+complete token is stored in this repository.
+
 ## Scanning Git history
 
 Removing a secret in a new commit does not remove it from the repository:
