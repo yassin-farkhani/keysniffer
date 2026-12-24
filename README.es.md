@@ -24,6 +24,43 @@ o ya forma parte del historial de Git. Los resultados se pueden obtener como
 informe de texto, en JSON o en SARIF para GitHub code scanning. Los secretos se
 muestran siempre enmascarados y nunca se guardan en claro.
 
+![Keysniffer detecta una clave de Stripe, bloquea un commit con un token de Slack y analiza el historial de Git](docs/demo.gif)
+
+## Instalación
+
+Keysniffer necesita Python 3.11 o posterior, y Git para analizar el historial o
+los cambios preparados. Está probado en Windows y Linux.
+
+```bash
+pip install git+https://github.com/yassin-farkhani/keysniffer@v0.1.0
+```
+
+Con [pipx](https://pipx.pypa.io), sustituye `pip` por `pipx` para instalarlo
+como comando independiente, aislado de otros proyectos.
+
+## Uso
+
+```bash
+keysniffer scan ruta/al/proyecto             # archivos de una carpeta
+keysniffer scan ruta/al/proyecto --history   # todos los commits
+keysniffer scan ruta/al/proyecto --staged    # cambios a punto de confirmarse
+```
+
+Códigos de salida: `0` sin secretos, `1` con secretos, `2` error.
+
+Opciones de `keysniffer scan [PATH]`:
+
+| Opción | Descripción |
+|---|---|
+| `--rules FILE` | Usa un archivo de reglas TOML propio en lugar de las reglas incluidas. |
+| `--history` | Analiza todos los commits del historial de Git en lugar de los archivos del disco. |
+| `--staged` | Analiza solo los cambios preparados para el siguiente commit. |
+| `--ignore-file FILE` | Lee las rutas que se deben omitir de `FILE` en lugar de `.keysnifferignore`. |
+| `--baseline FILE` | Lee los hallazgos conocidos de `FILE` en lugar de `.keysniffer-baseline.json`. |
+| `--no-ignore` | Informa de todo: no se aplican comentarios de exclusión, archivo de exclusiones ni baseline. |
+| `--format json\|sarif` | Muestra el informe en JSON o SARIF en lugar de texto. |
+| `-o FILE`, `--output FILE` | Escribe el informe en `FILE` en UTF-8 en lugar de en la consola. |
+
 ## Secretos detectados
 
 | Regla | Detecta | Gravedad |
@@ -44,28 +81,6 @@ muestran siempre enmascarados y nunca se guardan en claro.
 Las reglas están definidas en [`default_rules.toml`](src/keysniffer/default_rules.toml).
 Con `--rules FILE` se puede usar un archivo de reglas propio con el mismo
 formato.
-
-## Uso básico
-
-```bash
-pip install -e ".[dev]"
-keysniffer scan ruta/al/proyecto
-```
-
-Códigos de salida: `0` sin secretos, `1` con secretos, `2` error.
-
-Opciones de `keysniffer scan [PATH]`:
-
-| Opción | Descripción |
-|---|---|
-| `--rules FILE` | Usa un archivo de reglas TOML propio en lugar de las reglas incluidas. |
-| `--history` | Analiza todos los commits del historial de Git en lugar de los archivos del disco. |
-| `--staged` | Analiza solo los cambios preparados para el siguiente commit. |
-| `--ignore-file FILE` | Lee las rutas que se deben omitir de `FILE` en lugar de `.keysnifferignore`. |
-| `--baseline FILE` | Lee los hallazgos conocidos de `FILE` en lugar de `.keysniffer-baseline.json`. |
-| `--no-ignore` | Informa de todo: no se aplican comentarios de exclusión, archivo de exclusiones ni baseline. |
-| `--format json\|sarif` | Muestra el informe en JSON o SARIF en lugar de texto. |
-| `-o FILE`, `--output FILE` | Escribe el informe en `FILE` en UTF-8 en lugar de en la consola. |
 
 ## Demo
 
@@ -138,7 +153,7 @@ añadir Keysniffer a `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/yassin-farkhani/keysniffer
-    rev: main
+    rev: v0.1.0
     hooks:
       - id: keysniffer
 ```
@@ -146,7 +161,7 @@ repos:
 ## GitHub Actions
 
 Keysniffer puede ejecutarse en CI y publicar sus resultados como alertas de
-code scanning en la pestaña **Security** del repositorio. Este workflow analiza
+code scanning en la pestaña **Security and quality** del repositorio. Este workflow analiza
 el historial completo de Git en cada push y pull request:
 
 ```yaml
@@ -172,7 +187,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.x"
-      - run: python -m pip install git+https://github.com/yassin-farkhani/keysniffer
+      - run: python -m pip install git+https://github.com/yassin-farkhani/keysniffer@v0.1.0
       - run: keysniffer scan . --history --format sarif -o keysniffer.sarif
       - if: always() && hashFiles('keysniffer.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
@@ -252,7 +267,7 @@ En Windows PowerShell 5.1, redirigir con `>` guarda el archivo en UTF-16. Usa
 
 `--format sarif` genera [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html),
 el formato que usa GitHub code scanning para mostrar alertas en la pestaña
-**Security**.
+**Security and quality**.
 
 ```bash
 keysniffer scan . --format sarif -o keysniffer.sarif
@@ -314,10 +329,61 @@ Los hallazgos ignorados y los incluidos en la baseline se siguen contando en el
 resumen, de modo que nunca quedan ocultos del todo. Usa `--no-ignore` para
 revisarlos todos.
 
-## Ejecución de los tests
+## Cómo funciona
+
+- **Las reglas son datos.** Cada regla del archivo TOML tiene una expresión
+  regular, una gravedad, unos pasos de remediación y algunas palabras clave.
+  Una línea solo se comprueba con una regla si contiene alguna de sus palabras
+  clave, lo que evita ejecutar todas las expresiones en todas las líneas.
+- **Un mismo escáner para todos los orígenes.** La misma función analiza el
+  texto de archivos, commits y cambios preparados. En el caso de Git recibe
+  solo las líneas añadidas, extraídas de la salida de `git log -p` o
+  `git diff --cached`.
+- **La entropía nunca se usa sola.** La entropía de Shannon mide lo aleatorio
+  que parece un valor, pero un identificador normal puede puntuar tanto como
+  una clave real. Por eso la regla genérica exige además un nombre de variable
+  sospechoso y al menos 12 caracteres, y descarta marcadores de posición y
+  referencias a código.
+- **Las reglas específicas tienen prioridad.** Cuando dos reglas coinciden en
+  el mismo texto solo se notifica la primera, y la genérica es siempre la
+  última.
+- **Sin acceso a la red.** Keysniffer no envía datos a ningún sitio. Su única
+  dependencia es [Rich](https://github.com/Textualize/rich), para la salida por
+  consola.
+
+## Limitaciones
+
+Que un análisis no dé hallazgos no garantiza que un proyecto no tenga secretos.
+
+**Detección**
+
+- Keysniffer no comprueba si una credencial sigue activa.
+- La regla genérica no detecta contraseñas de menos de 12 caracteres o sin
+  dígitos, ni valores asignados a variables con un nombre que no lo sugiera.
+- El texto se analiza línea a línea. No se detectan secretos codificados,
+  cifrados o construidos a partir de varios trozos.
+- Se omiten los archivos binarios, incluidas las imágenes y los comprimidos, y
+  los archivos del disco de más de 1 MB. Tampoco se analizan carpetas de
+  dependencias o de compilación como `node_modules`, `.venv`, `dist` y `build`.
+
+**Historial de Git**
+
+- Solo se analizan los commits alcanzables desde `HEAD`. Las demás ramas hay
+  que activarlas y analizarlas por separado, y los stashes no se cubren.
+- Los cambios hechos al resolver un merge no se analizan, porque `git log` no
+  los muestra.
+- Un clon superficial solo contiene una parte del historial. Ejecuta antes
+  `git fetch --unshallow`.
+- Git trata los archivos UTF-16 como binarios, así que solo se analizan en
+  disco.
+
+## Desarrollo
 
 ```bash
-pytest
+git clone https://github.com/yassin-farkhani/keysniffer
+cd keysniffer
+python -m pip install -e ".[dev]"
+python -m pytest
 ```
 
 GitHub Actions ejecuta los tests en cada push y pull request, en Linux y
@@ -325,6 +391,9 @@ Windows, con Python 3.11 (la versión mínima compatible) y la última versión
 publicada de Python. Un segundo workflow analiza el historial del propio
 repositorio con Keysniffer y sube los resultados a code scanning.
 
+Para informar de una vulnerabilidad en el propio Keysniffer, consulta
+[SECURITY.md](SECURITY.md).
+
 ## Licencia
 
-MIT
+[MIT](LICENSE)
